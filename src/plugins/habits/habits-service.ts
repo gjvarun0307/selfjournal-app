@@ -304,6 +304,8 @@ export function createHabitsService(
         }
         await tx.run("DELETE FROM habits WHERE id = ?", [id]);
       });
+      // The tick moment's anniversary bookkeeping (see the Habits tab) goes with the habit.
+      await ctx.settings.delete(`anniv.${id}`);
       notify();
     },
     async check(id, day) {
