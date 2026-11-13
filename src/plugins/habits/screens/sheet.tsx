@@ -1,6 +1,7 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useContext, useEffect, useRef, type ReactNode } from "react";
 import { BackHandler, Pressable, StyleSheet, View } from "react-native";
 import Animated, { Easing, FadeIn, FadeOut, SlideInDown, SlideOutDown } from "react-native-reanimated";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 
 import { useTheme } from "@/theme/use-theme";
 
@@ -12,9 +13,24 @@ const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
  * backdrop and a panel that slides up. It is deliberately not an RN `Modal`, so the app-lock overlay
  * always covers it. Tapping the backdrop or Android back closes it. Place it last in a full-size
  * container so it sits above the content.
+ *
+ * On a stack screen the panel reaches the bottom edge of the phone: pass `insetBottom` to keep its
+ * content clear of the navigation bar. (On a tab the tab bar already sits below it.)
  */
-export function Sheet({ visible, onClose, children }: { visible: boolean; onClose: () => void; children: ReactNode }) {
+export function Sheet({
+  visible,
+  onClose,
+  insetBottom = false,
+  children,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  insetBottom?: boolean;
+  children: ReactNode;
+}) {
   const { colors, space, radius } = useTheme();
+  // Read the context directly so the sheet still renders without a SafeAreaProvider (0 inset).
+  const bottomInset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
 
@@ -58,7 +74,7 @@ export function Sheet({ visible, onClose, children }: { visible: boolean; onClos
           borderCurve: "continuous",
           paddingHorizontal: space.xl,
           paddingTop: space.sm,
-          paddingBottom: space.xl,
+          paddingBottom: space.xl + (insetBottom ? bottomInset : 0),
           gap: space.md,
         }}
       >

@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import * as Haptics from "expo-haptics";
+import { useState, type ComponentProps } from "react";
 import { AppState, Modal, StyleSheet, type AppStateStatus } from "react-native";
 
 import { AppProvider, type AppServices } from "@/core/app-provider";
@@ -9,6 +10,7 @@ import { createTestServices } from "@/core/test-services";
 import { ALL_PLUGINS } from "@/plugins";
 
 import { getHabitsService } from "../habits-service";
+import { POOLS } from "../messages";
 import type { Frequency, TimeOfDay } from "../types";
 import { HabitsTabScreen, longDate } from "./habits-tab-screen";
 
@@ -51,8 +53,13 @@ async function setup(opts: { journal?: boolean } = {}) {
       startedOn,
       reminderTimes: [],
     });
-  const view = () => render(<AppProvider boot={boot}><HabitsTabScreen /></AppProvider>);
-  return { core, host, ctx, habits, add, view };
+  const ui = (props: ComponentProps<typeof HabitsTabScreen> = {}) => (
+    <AppProvider boot={boot}>
+      <HabitsTabScreen {...props} />
+    </AppProvider>
+  );
+  const view = (props: ComponentProps<typeof HabitsTabScreen> = {}) => render(ui(props));
+  return { core, host, ctx, habits, add, view, ui };
 }
 
 /** The four habits from Task 3's todayView cases. */
@@ -385,5 +392,72 @@ describe("HabitsTabScreen: the tick moment", () => {
     expect(screen.queryByText("🎹 Piano · done today")).toBeNull();
     expect(screen.queryByText(/^Done today/)).toBeNull();
     expect(Haptics.impactAsync).not.toHaveBeenCalled();
+  });
+});
+
+describe("HabitsTabScreen: the starting prompt", () => {
+  it("shows once for started=<id>, clears the param, and Write about it starts the habit's story", async () => {
+    at(9);
+    const { add, view } = await setup();
+    const piano = await add("Piano", "🎹");
+    const consumed = jest.fn();
+    await view({ started: piano.id, onStartedShown: consumed });
+
+    expect(await screen.findByText("🎹 Piano · starts today")).toBeTruthy();
+    expect(screen.getByText("Want to write a few words about starting?")).toBeTruthy();
+    expect(screen.getByText("What made you want to begin? It becomes the first page of this habit's story.")).toBeTruthy();
+    expect(consumed).toHaveBeenCalledTimes(1);
+    expect(modals()).toEqual([]);
+
+    await fireEvent.press(screen.getByLabelText("Write about it"));
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    const href = mockPush.mock.calls[0][0] as { pathname: string; params: Record<string, string> };
+    expect(href.pathname).toBe("/journal/edit");
+    expect(href.params).toMatchObject({ typeId: "habits.win", day: TUE, returnTo: `/habits/${piano.id}` });
+    const starting = POOLS.starting.map((line) => line({ name: "Piano", emoji: "🎹" }));
+    expect(starting).toContain(href.params.prompt);
+    expect(JSON.parse(href.params.prefill)).toEqual({ habit: "Piano" });
+    expect(JSON.parse(href.params.link)).toEqual({ pluginId: "habits", refId: piano.id, label: "Piano", emoji: "🎹" });
+    expect(screen.queryByText("🎹 Piano · starts today")).toBeNull();
+  });
+
+  it("still shows when the route clears the param straight away", async () => {
+    at(9);
+    const { add, ui } = await setup();
+    const piano = await add("Piano", "🎹");
+    function Route() {
+      const [started, setStarted] = useState<string | undefined>(piano.id);
+      return <>{ui({ started, onStartedShown: () => setStarted(undefined) })}</>;
+    }
+    await render(<Route />);
+    expect(await screen.findByText("🎹 Piano · starts today")).toBeTruthy();
+  });
+
+  it("Not now closes it and nothing more is asked", async () => {
+    at(9);
+    const { add, view, ui } = await setup();
+    const piano = await add("Piano", "🎹");
+    const consumed = jest.fn();
+    const v = await view({ started: piano.id, onStartedShown: consumed });
+    await fireEvent.press(await screen.findByLabelText("Not now"));
+    expect(screen.queryByText("🎹 Piano · starts today")).toBeNull();
+    expect(mockPush).not.toHaveBeenCalled();
+
+    // Even if the param lingers for a render, the same id isn't asked about twice.
+    await v.rerender(ui({ started: piano.id, onStartedShown: consumed }));
+    await act(async () => undefined);
+    expect(screen.queryByText("🎹 Piano · starts today")).toBeNull();
+    expect(consumed).toHaveBeenCalledTimes(1);
+  });
+
+  it("with Journal off, no starting prompt", async () => {
+    at(9);
+    const { add, view } = await setup({ journal: false });
+    const piano = await add("Piano", "🎹");
+    const consumed = jest.fn();
+    await view({ started: piano.id, onStartedShown: consumed });
+    expect(await screen.findByText("Piano")).toBeTruthy();
+    expect(screen.queryByText("🎹 Piano · starts today")).toBeNull();
+    expect(consumed).toHaveBeenCalledTimes(1);
   });
 });

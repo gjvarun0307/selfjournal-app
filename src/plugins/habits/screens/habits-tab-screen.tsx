@@ -18,6 +18,7 @@ import { isPausedOn, rowMeta, todayView, type TodayView } from "../schedule";
 import type { Habit } from "../types";
 import { useHabits, useHabitsVersion } from "../use-habits";
 import { HabitRow } from "./habit-row";
+import { StartingSheet, type StartingMoment } from "./starting-sheet";
 import { TickSheet, type TickMoment } from "./tick-sheet";
 
 export const NO_HABITS_COPY = "Nothing to track yet. Start with something small.";
@@ -73,7 +74,12 @@ interface Loaded {
   hasHabits: boolean;
 }
 
-export function HabitsTabScreen() {
+/**
+ * `started`: the id of a habit just created (the form sends it as a route param). The tab shows the
+ * starting prompt for it once (only with Journal on) and calls `onStartedShown` so the route clears the
+ * param.
+ */
+export function HabitsTabScreen({ started, onStartedShown }: { started?: string; onStartedShown?: () => void } = {}) {
   const { colors, space, radius, font } = useTheme();
   const habits = useHabits();
   const version = useHabitsVersion();
@@ -167,6 +173,46 @@ export function HabitsTabScreen() {
         link: { pluginId: "habits", refId: m.habit.id, label: m.habit.name, emoji: m.habit.emoji },
         prompt: m.question ?? undefined,
         returnTo: "/habits",
+      }),
+    );
+  };
+
+  // The starting prompt: each new habit's id is asked about once, even if the param lingers a render.
+  const askedAbout = useRef(new Set<string>());
+  const shownRef = useRef(onStartedShown);
+  shownRef.current = onStartedShown;
+  const [starting, setStarting] = useState<StartingMoment | null>(null);
+  // Only unmounting cancels the load: the route clears `started` right away, and that must not.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!started || askedAbout.current.has(started)) return;
+    askedAbout.current.add(started);
+    shownRef.current?.();
+    if (!journalOn) return;
+    (async () => {
+      const h = await habits.get(started);
+      if (!h) return;
+      const prompt = await nextLine("starting", h, ctx.settings);
+      if (mounted.current) setStarting({ habit: h, prompt });
+    })().catch((e: unknown) => console.warn("[Habits] couldn't show the starting prompt", e));
+  }, [started, journalOn, habits, ctx.settings]);
+
+  const writeStarting = (m: StartingMoment) => {
+    setStarting(null);
+    router.push(
+      newEntryHref({
+        typeId: "habits.win",
+        day: today,
+        prefill: { habit: m.habit.name },
+        link: { pluginId: "habits", refId: m.habit.id, label: m.habit.name, emoji: m.habit.emoji },
+        prompt: m.prompt,
+        returnTo: `/habits/${m.habit.id}`,
       }),
     );
   };
@@ -292,6 +338,7 @@ export function HabitsTabScreen() {
         )}
       </ScrollView>
       <TickSheet moment={moment} onClose={() => setMoment(null)} onWrite={write} />
+      <StartingSheet moment={starting} onClose={() => setStarting(null)} onWrite={writeStarting} />
     </View>
   );
 }
