@@ -8,3 +8,7 @@ export const requestPermissionsAsync = jest.fn().mockResolvedValue({ status: "gr
 export const scheduleNotificationAsync = jest.fn().mockResolvedValue("id");
 export const cancelScheduledNotificationAsync = jest.fn().mockResolvedValue(undefined);
 export const getAllScheduledNotificationsAsync = jest.fn().mockResolvedValue([]);
+export const DEFAULT_ACTION_IDENTIFIER = "expo.modules.notifications.actions.DEFAULT";
+export const getLastNotificationResponse = jest.fn().mockReturnValue(null);
+export const clearLastNotificationResponse = jest.fn();
+export const addNotificationResponseReceivedListener = jest.fn().mockReturnValue({ remove: jest.fn() });

@@ -2,6 +2,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, type Theme as Na
 import { StatusBar } from "expo-status-bar";
 
 import { AppProvider } from "@/core/app-provider";
+import { useNotificationRoutes } from "@/core/notifications/use-notification-routes";
 import { LockGate, useAppLock } from "@/screens/lock";
 import { useTheme } from "@/theme/use-theme";
 
@@ -37,6 +38,8 @@ export default function RootLayout() {
 function RootStack() {
   const { colors } = useTheme();
   const { onboarded } = useAppLock();
+  // A tapped reminder opens its screen (e.g. the Habits tab), behind the lock overlay if locked.
+  useNotificationRoutes();
   return (
     <Stack screenOptions={{ contentStyle: { backgroundColor: colors.background } }}>
       <Stack.Protected guard={onboarded}>

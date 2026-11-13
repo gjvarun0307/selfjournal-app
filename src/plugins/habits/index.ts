@@ -1,8 +1,10 @@
 import type { DayKey } from "@/core/days/days";
+import { expoNotifier } from "@/core/notifications/notifier";
 import type { PluginDefinition } from "@/core/plugins/types";
 
 import { habitsEntryTypes } from "./entry-types";
 import { getHabitsService } from "./habits-service";
+import { cancelHabitReminders, syncHabitReminders } from "./reminders";
 
 declare module "@/core/events/types" {
   interface AppEvents {
@@ -26,6 +28,14 @@ export const habitsPlugin: PluginDefinition = {
     const svc = getHabitsService(ctx);
     ctx.bus.on("journal.entryCreated", (e) => svc.indexLink(e));
     ctx.bus.on("journal.entryDeleted", (e) => svc.dropLink(e.entryId));
+    const sync = () =>
+      syncHabitReminders(svc, expoNotifier).catch((e) => console.warn("Could not plan habit reminders", e));
+    sync();
+    const unsubscribe = svc.subscribe(sync);
+    return () => {
+      unsubscribe();
+      cancelHabitReminders(expoNotifier).catch((e) => console.warn("Could not cancel habit reminders", e));
+    };
   },
   migrations: [
     {
