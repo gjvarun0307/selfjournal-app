@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from "expo-router";
 
-import { dayKey } from "@/plugins/journal/days";
+import { dayKey } from "@/core/days/days";
 import { EntryEditorScreen, type EditorMode } from "@/plugins/journal/screens/entry-editor-screen";
 
 /** `?id=` edits a saved entry; `?day=&typeId=` starts a new one. */

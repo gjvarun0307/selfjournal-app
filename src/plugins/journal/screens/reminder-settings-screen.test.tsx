@@ -5,7 +5,7 @@ import { AppProvider, type AppServices } from "@/core/app-provider";
 import { PluginHost } from "@/core/plugins/host";
 import { createTestServices } from "@/core/test-services";
 import { ALL_PLUGINS } from "@/plugins";
-import type { Notifier, PermissionState } from "../reminder";
+import type { Notifier, PermissionState } from "@/core/notifications/types";
 import { DENIED_NOTE, ReminderSettingsScreen } from "./reminder-settings-screen";
 
 let mockLocked = false;
@@ -31,6 +31,8 @@ function fakeNotifier(initial: PermissionState, afterRequest: PermissionState = 
     }),
     scheduleDaily: jest.fn().mockResolvedValue(undefined),
     cancel: jest.fn().mockResolvedValue(undefined),
+    scheduleAt: jest.fn().mockResolvedValue(undefined),
+    cancelByPrefix: jest.fn().mockResolvedValue(undefined),
   } satisfies Notifier & { state: PermissionState };
   return n;
 }

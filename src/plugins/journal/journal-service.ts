@@ -5,7 +5,7 @@ import type { EntryFields, EntryTypeDefinition } from "@/core/entry-types/types"
 import { normalizeFields } from "@/core/entry-types/validate";
 import type { PluginContext } from "@/core/plugins/types";
 
-import type { DayKey } from "./days";
+import type { DayKey } from "@/core/days/days";
 
 export interface JournalEntry {
   id: string;

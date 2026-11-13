@@ -7,7 +7,7 @@ import { MediaImage } from "@/core/media/media-image";
 import { useTheme } from "@/theme/use-theme";
 import type { JournalEntry } from "../journal-service";
 import { useJournal } from "../use-journal";
-import { InlineConfirm } from "./inline-confirm";
+import { InlineConfirm } from "@/core/ui/inline-confirm";
 import { Rating } from "./rating";
 
 export const ENTRY_MISSING_COPY = "This entry isn't here any more.";

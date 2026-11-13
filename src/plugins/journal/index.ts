@@ -1,8 +1,8 @@
 import type { PluginDefinition } from "@/core/plugins/types";
 
-import type { DayKey } from "./days";
+import type { DayKey } from "@/core/days/days";
 import { journalEntryTypes } from "./entry-types";
-import { expoNotifier } from "./notifier";
+import { expoNotifier } from "@/core/notifications/notifier";
 import { REMINDER_ID, syncReminder } from "./reminder";
 
 declare module "@/core/events/types" {

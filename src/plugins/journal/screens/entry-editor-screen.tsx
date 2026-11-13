@@ -7,13 +7,13 @@ import { useHost, usePluginContext } from "@/core/app-provider";
 import type { EntryFields, EntryTypeDefinition } from "@/core/entry-types/types";
 import { normalizeFields } from "@/core/entry-types/validate";
 import { useTheme } from "@/theme/use-theme";
-import { dayLabel, type DayKey } from "../days";
+import { dayLabel, type DayKey } from "@/core/days/days";
 import type { JournalEntry } from "../journal-service";
 import { pickImages } from "../pick-images";
 import { useJournal } from "../use-journal";
-import { useToday } from "../use-today";
+import { useToday } from "@/core/days/use-today";
 import { FieldInput } from "./field-input";
-import { InlineConfirm } from "./inline-confirm";
+import { InlineConfirm } from "@/core/ui/inline-confirm";
 import { MAX_PHOTOS, PhotoEditor } from "./photo-editor";
 
 export type EditorMode = { kind: "new"; day: DayKey; typeId: string } | { kind: "edit"; id: string };

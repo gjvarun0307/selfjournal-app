@@ -1,7 +1,7 @@
 // A local factory replaces the root mock so each call's result is controllable here.
 const mockOrder: string[] = [];
 jest.mock("expo-notifications", () => ({
-  SchedulableTriggerInputTypes: { DAILY: "daily" },
+  SchedulableTriggerInputTypes: { DAILY: "daily", DATE: "date" },
   AndroidImportance: { DEFAULT: 3 },
   setNotificationHandler: jest.fn(),
   setNotificationChannelAsync: jest.fn(async (id: string) => {
@@ -18,6 +18,7 @@ jest.mock("expo-notifications", () => ({
     return "id";
   }),
   cancelScheduledNotificationAsync: jest.fn(),
+  getAllScheduledNotificationsAsync: jest.fn(),
 }));
 
 import * as Notifications from "expo-notifications";
@@ -68,5 +69,30 @@ describe("expoNotifier", () => {
       content: { title: "T", body: "B" },
       trigger: { type: "daily", hour: 7, minute: 45, channelId: "reminders" },
     });
+  });
+
+  it("scheduleAt creates the channel first, then schedules a date trigger", async () => {
+    const date = new Date(2026, 10, 13, 8, 0);
+    await expoNotifier.scheduleAt("hid", date, { title: "T", body: "B", data: { k: "v" } });
+    expect(mockOrder).toEqual(["channel:reminders", "schedule"]);
+    expect(mocked.scheduleNotificationAsync).toHaveBeenCalledWith({
+      identifier: "hid",
+      content: { title: "T", body: "B", data: { k: "v" } },
+      trigger: { type: "date", date, channelId: "reminders" },
+    });
+  });
+
+  it("cancelByPrefix cancels exactly the scheduled ids with that prefix", async () => {
+    mocked.cancelScheduledNotificationAsync.mockClear();
+    mocked.getAllScheduledNotificationsAsync.mockResolvedValueOnce([
+      { identifier: "journal.daily-reminder" },
+      { identifier: "habits.a.2026-11-13.0800" },
+      { identifier: "habits.b.2026-11-14.2100" },
+    ] as never);
+    await expoNotifier.cancelByPrefix("habits.");
+    expect(mocked.cancelScheduledNotificationAsync.mock.calls.map((c) => c[0]).sort()).toEqual([
+      "habits.a.2026-11-13.0800",
+      "habits.b.2026-11-14.2100",
+    ]);
   });
 });

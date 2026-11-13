@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from "expo-router";
 
-import { dayKey } from "@/plugins/journal/days";
+import { dayKey } from "@/core/days/days";
 import { TypePickerScreen } from "@/plugins/journal/screens/type-picker-screen";
 
 export default function NewEntryRoute() {
