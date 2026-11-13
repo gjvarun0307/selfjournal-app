@@ -1,6 +1,5 @@
-import { Placeholder } from "@/screens/placeholder";
+import { NewHabitScreen } from "@/plugins/habits/screens/habit-form-screen";
 
-// Stub so typed routes accept the link from the Habits tab; the real screen replaces it.
 export default function NewHabitRoute() {
-  return <Placeholder title="New habit" note="Coming in the next update" />;
+  return <NewHabitScreen />;
 }

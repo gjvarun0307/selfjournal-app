@@ -13,11 +13,13 @@ export function HabitAvatar({
   tint,
   size,
   onPress,
+  emojiTestID,
 }: {
   emoji: string;
   tint: CardTint;
   size: number;
   onPress?: () => void;
+  emojiTestID?: string;
 }) {
   const { colors, space } = useTheme();
   const badge = Math.max(space.lg + space.xs, Math.round(size / 3));
@@ -32,7 +34,7 @@ export function HabitAvatar({
         justifyContent: "center",
       }}
     >
-      <Text allowFontScaling={false} style={{ fontSize: Math.round(size * 0.5), color: colors.text }}>
+      <Text testID={emojiTestID} allowFontScaling={false} style={{ fontSize: Math.round(size * 0.5), color: colors.text }}>
         {emoji}
       </Text>
     </View>
