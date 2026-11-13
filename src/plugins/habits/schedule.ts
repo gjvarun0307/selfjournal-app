@@ -87,11 +87,12 @@ export function todayView(input: {
   const notPlanned: Habit[] = [];
 
   const habits = input.habits
-    .filter((h) => h.archivedAt === null && !input.pausedToday.has(h.id))
+    .filter((h) => h.archivedAt === null)
     .sort((a, b) => a.createdAt - b.createdAt);
 
   for (const h of habits) {
     if (input.doneToday.has(h.id)) done.push(h);
+    else if (input.pausedToday.has(h.id)) continue;
     else if (!isPlannedOn(h, input.today)) notPlanned.push(h);
     else if (h.timeOfDay === "any") buckets.any.push(h);
     else {
