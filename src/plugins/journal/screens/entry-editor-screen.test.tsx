@@ -4,6 +4,7 @@ import { Modal, Text, View } from "react-native";
 
 import { AppProvider, type AppServices } from "@/core/app-provider";
 import { PluginHost } from "@/core/plugins/host";
+import type { PluginDefinition } from "@/core/plugins/types";
 import { createTestServices } from "@/core/test-services";
 import { ALL_PLUGINS } from "@/plugins";
 import { dayKey } from "@/core/days/days";
@@ -58,9 +59,9 @@ async function attemptLeave() {
   });
 }
 
-async function setup() {
+async function setup(extra: PluginDefinition[] = []) {
   const core = createTestServices();
-  const host = new PluginHost(ALL_PLUGINS, core, { onError: jest.fn() });
+  const host = new PluginHost([...ALL_PLUGINS, ...extra], core, { onError: jest.fn() });
   await host.start();
   const services: AppServices = { host, bus: core.bus, settings: core.settings, media: core.media };
   const ctx = host.contextFor("journal");
@@ -346,6 +347,51 @@ describe("EntryEditorScreen", () => {
   });
 });
 
+describe("EntryEditorScreen with the new-entry params contract", () => {
+  const piano = { pluginId: "habits", refId: "h1", label: "Piano", emoji: "🎹" };
+  const habitWin = (): EditorMode => ({
+    kind: "new",
+    typeId: "habits.win",
+    day: day(),
+    prefill: { habit: "Piano" },
+    link: piano,
+    prompt: "How did piano go today?",
+    returnTo: "/habits",
+  });
+
+  it("prefills fields and uses the prompt as the note placeholder", async () => {
+    const { editor } = await setup();
+    await editor(habitWin());
+    expect((await screen.findByLabelText("Habit")).props.value).toBe("Piano");
+    expect(screen.getByLabelText("Note").props.placeholder).toBe("How did piano go today?");
+    // The prefill alone is not a change worth asking about.
+    expect(mockPrevent.enabled).toBe(false);
+  });
+
+  it("saves the entry with its link and returns to returnTo", async () => {
+    const { journal, editor } = await setup();
+    await editor(habitWin());
+    await fireEvent.changeText(await screen.findByLabelText("Note"), "Scales felt easy");
+    await fireEvent.press(screen.getByLabelText("Save"));
+    const entries = await journal.listDay(day());
+    expect(entries).toHaveLength(1);
+    expect(entries[0].typeId).toBe("habits.win");
+    expect(entries[0].fields).toMatchObject({ habit: "Piano", note: "Scales felt easy" });
+    expect(entries[0].links).toEqual([piano]);
+    expect(mockRouter.dismissTo).toHaveBeenCalledWith("/habits");
+  });
+
+  it("ignores prefill keys the type doesn't have", async () => {
+    const { journal, editor } = await setup();
+    await editor({ kind: "new", typeId: "journal.day", day: day(), prefill: { text: "Hello", stray: "x" } });
+    await fireEvent.press(await screen.findByLabelText("Save"));
+    const entries = await journal.listDay(day());
+    expect(entries[0].fields).toEqual({ text: "Hello" });
+    expect(entries[0].links).toEqual([]);
+    expect(mockRouter.dismissTo).toHaveBeenCalledWith("/");
+  });
+});
+
 describe("TypePickerScreen", () => {
   it("lists enabled plugins' types and opens the editor for the picked one", async () => {
     const { wrap } = await setup();
@@ -358,6 +404,32 @@ describe("TypePickerScreen", () => {
       pathname: "/journal/edit",
       params: { day: "2026-11-10", typeId: "journal.game" },
     });
+  });
+
+  it("a type with a startRoute starts at that route with the day", async () => {
+    const fixture: PluginDefinition = {
+      id: "fixture",
+      name: "Fixture",
+      description: "Test plugin.",
+      icon: "star",
+      entryTypes: [
+        {
+          id: "fixture.start",
+          name: "Starts elsewhere",
+          description: "Begins at its own route.",
+          icon: "star",
+          fields: [{ key: "text", label: "Text", kind: "longText" }],
+          photos: false,
+          card: { variant: "note", tint: "sky" },
+          templateId: "note",
+          startRoute: "/habits/win",
+        },
+      ],
+    };
+    const { wrap } = await setup([fixture]);
+    await render(wrap(<TypePickerScreen day="2026-11-10" />));
+    await fireEvent.press(await screen.findByLabelText("Starts elsewhere"));
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: "/habits/win", params: { day: "2026-11-10" } });
   });
 
   it("omits habits.win when Habits is off", async () => {

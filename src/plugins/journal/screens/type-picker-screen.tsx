@@ -5,10 +5,11 @@ import { FlatList, Pressable, Text, View } from "react-native";
 import { useEnabledPlugins, useHost } from "@/core/app-provider";
 import { useTheme } from "@/theme/use-theme";
 import type { DayKey } from "@/core/days/days";
+import { newEntryHref, routeHref } from "@/core/entry-links";
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
-/** Every entry type from the enabled plugins. Picking one opens the editor for `day`. */
+/** Every entry type from the enabled plugins. Picking one opens the editor for `day`, or the type's own start route. */
 export function TypePickerScreen({ day }: { day: DayKey }) {
   const { colors, space, radius, font } = useTheme();
   const host = useHost();
@@ -27,7 +28,11 @@ export function TypePickerScreen({ day }: { day: DayKey }) {
           accessibilityRole="button"
           accessibilityLabel={item.name}
           accessibilityHint={item.description}
-          onPress={() => router.push({ pathname: "/journal/edit", params: { day, typeId: item.id } })}
+          onPress={() =>
+            router.push(
+              item.startRoute ? routeHref(item.startRoute, { day }) : newEntryHref({ typeId: item.id, day }),
+            )
+          }
           style={({ pressed }) => ({
             flexDirection: "row",
             alignItems: "center",

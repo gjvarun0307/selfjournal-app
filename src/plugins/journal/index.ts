@@ -1,13 +1,16 @@
 import type { PluginDefinition } from "@/core/plugins/types";
 
 import type { DayKey } from "@/core/days/days";
+import type { EntryLink } from "@/core/entry-links";
 import { journalEntryTypes } from "./entry-types";
 import { expoNotifier } from "@/core/notifications/notifier";
+import { relabelEntryLinks } from "./journal-service";
 import { REMINDER_ID, syncReminder } from "./reminder";
 
 declare module "@/core/events/types" {
   interface AppEvents {
-    "journal.entryCreated": { entryId: string; typeId: string; day: DayKey };
+    "journal.entryCreated": { entryId: string; typeId: string; day: DayKey; links: EntryLink[] };
+    "journal.entryDeleted": { entryId: string; day: DayKey; links: EntryLink[] };
   }
 }
 
@@ -19,6 +22,7 @@ export const journalPlugin: PluginDefinition = {
   tab: { route: "index", title: "Journal", icon: "book", order: 10 },
   entryTypes: journalEntryTypes,
   activate(ctx) {
+    ctx.bus.on("entryLink.labelChanged", (p) => relabelEntryLinks(ctx, p));
     syncReminder(ctx.settings, expoNotifier).catch((e) => console.warn("Could not sync the daily reminder", e));
     return () => {
       expoNotifier.cancel(REMINDER_ID).catch((e) => console.warn("Could not cancel the daily reminder", e));
@@ -32,6 +36,13 @@ export const journalPlugin: PluginDefinition = {
 CREATE INDEX journal_entries_day ON journal_entries (day, created_at);
 CREATE TABLE journal_entry_photos (entry_id TEXT NOT NULL REFERENCES journal_entries(id) ON DELETE CASCADE,
   media_id TEXT NOT NULL, position INTEGER NOT NULL, PRIMARY KEY (entry_id, media_id));`,
+    },
+    {
+      id: "journal:002",
+      up: `CREATE TABLE journal_entry_links (entry_id TEXT NOT NULL REFERENCES journal_entries(id) ON DELETE CASCADE,
+  plugin_id TEXT NOT NULL, ref_id TEXT NOT NULL, label TEXT NOT NULL, emoji TEXT NOT NULL,
+  PRIMARY KEY (entry_id, plugin_id, ref_id));
+CREATE INDEX journal_entry_links_ref ON journal_entry_links (plugin_id, ref_id);`,
     },
   ],
 };
