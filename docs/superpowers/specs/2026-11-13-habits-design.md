@@ -89,7 +89,7 @@ Header: "Habits", then the date.
 
 - *Every day*: planned every day.
 - *Specific weekdays*: planned on those weekdays.
-- *N times a week*: planned every day of the week **until this week's goal is reached**. After that, it moves to "Not planned today" for the rest of the week **[Claude's call]**. Extra ticks still count.
+- *N times a week*: planned every day of the week, **including after this week's goal is reached** (the user: it shows the normal way, with no "goal done" flair, which could numb the motivation). Its row reads "n of N this week" until the goal is reached, then just "N × a week" **[Claude's call on the row text]**. Extra ticks count like any other.
 
 **Ordering by time of day** (the clock never hides anything; it only orders and fades):
 
@@ -102,7 +102,7 @@ Parts of the day: Morning until 12:00, Afternoon 12:00–17:00, Evening from 17:
 
 **Folds at the bottom** (collapsed, one tap to open, rows still tickable/untickable):
 - "Done today (n)": ticked today. Untick from here to fix a mis-tap.
-- "Not planned today (n)": weekday habits on other days, and weekly habits whose goal is reached this week.
+- "Not planned today (n)": weekday habits on their off days.
 
 Paused habits don't appear on this list at all. A quiet "All habits" link at the bottom opens the full list (§9.4).
 
@@ -171,7 +171,7 @@ Tapping the circle:
    - a pill "🎹 Piano · done today";
    - a second pill **only if this tick reached the week's goal**: "Weekly goal reached · 4 of 4";
    - **one** warm line, chosen in this priority order:
-     1. **milestone**, if this tick makes the total days done hit 10, 25, 50, 100, 150, 200, 250, 300, 365, then 400, 500 and every 100 after **[Claude's call on the list]**: e.g. "That's 25 days of piano.";
+     1. **milestone**, if this tick makes the total days done hit **3, 7, 15, 30, 60, 120, 180 or 365** (the user's list; more after 365 can come later): e.g. "That's 30 days of piano." Days done are a total, not in a row, so the wording never implies a streak;
      2. **first time**, if this is the habit's very first check: e.g. "The first one. Here's to many more." **[Claude's call]**;
      3. **welcome back**, if the gap since the previous check is at least `max(7, 2 × usual interval)` days, not counting paused days. The usual interval is 1 day for *every day*, 7 / N for *N × a week*, and 7 / (number of weekdays) for *specific weekdays*. So a once-a-week habit gets it after 14 days, not every week **[Claude's call]**. E.g. "Good to see piano again.";
      4. otherwise a varied encouragement, e.g. "Nice. That's one more.";
@@ -231,7 +231,7 @@ A plain list: Active (with paused ones marked "Paused"), then Archived. Tapping 
 ## 10. Reminders
 
 - Per habit: zero or more times. Content is generic: title "SelfJournal", body "A gentle nudge from SelfJournal." **[Claude's call on wording]**. It never names the habit.
-- **Smart scheduling (the user chose a four-week window):** instead of a repeating trigger, keep one-off notifications scheduled for the next **28 days**. If the app isn't opened for four weeks, habit reminders quietly stop until it is opened again (the daily journal reminder is unaffected). Skip days the habit isn't planned, is paused, or (for N × a week) the week's goal is already reached. Re-plan on app start, on every tick or untick, on habit edit, pause, archive or delete, and on plugin enable. A habit already done today has today's remaining reminders cancelled. This avoids nudging about something already done.
+- **Smart scheduling (the user chose a four-week window):** instead of a repeating trigger, keep one-off notifications scheduled for the next **28 days**. If the app isn't opened for four weeks, habit reminders quietly stop until it is opened again (the daily journal reminder is unaffected). Skip days the habit isn't planned or is paused. (Weekly habits keep their reminders after the goal is reached, like their row.) Re-plan on app start, on every tick or untick, on habit edit, pause, archive or delete, and on plugin enable. A habit already done today has today's remaining reminders cancelled. This avoids nudging about something already done.
 - Permission: adding the first reminder time asks for notification permission (Android 13+) if it isn't granted yet, through the same `withSystemPrompt` path the journal reminder uses. If it's denied, the form shows the same calm "Notifications are turned off…" note and "Open phone settings".
 - Tapping a habit reminder opens the Habits tab.
 - **Shared notifier [Claude's call]:** the expo-notifications wrapper (`Notifier`, `toState`, channel `reminders`) moves from `src/plugins/journal/` to `src/core/notifications/`. Journal's daily reminder keeps working unchanged on top of it. Habit notification ids are `habits.<habitId>.<day>.<HHMM>`.
@@ -262,7 +262,7 @@ This is the Plan 3 prerequisite from the Plan 2 outcome doc. The design keeps pl
 
 ### 11.5 Plugin on/off
 - **Habits off:** tab hidden, reminders cancelled, Habit win missing from Journal's type picker (existing behaviour for disabled plugins). Existing Habit win entries stay readable, with their chips.
-- **Journal off:** no journal prompts or "Write about…" buttons; blue dots show as green and blue rings aren't shown (they can't open anything) **[Claude's call]**.
+- **Journal off:** nothing journal-related is offered anywhere, in the app or as a notification (the user's rule). No journal prompts or "Write about…" buttons. Journal's daily reminder is already cancelled when Journal is turned off. Blue dots show as green and blue rings aren't shown (they can't open anything) **[Claude's call on the dots]**.
 
 ## 12. Events Habits emits (after commit)
 
@@ -302,7 +302,7 @@ Routes **[Claude's call]**: `/habits` (tab), `/habits/new`, `/habits/[id]`, `/ha
 
 ## 15. How we'll know it works
 
-- Unit tests for: the planned-today rules, time-of-day ordering, weekly goal recording and correction, the milestone/welcome-back choice, the no-repeat message picker, the emoji grapheme filter, pause merging, reminder planning (skip done, paused, not planned, goal reached), the link index from events, and the `/journal/new` params.
+- Unit tests for: the planned-today rules, time-of-day ordering, weekly goal recording and correction, the milestone/welcome-back choice, the no-repeat message picker, the emoji grapheme filter, pause merging, reminder planning (skip done, paused, not planned), the link index from events, and the `/journal/edit` params.
 - Screen tests for: the tab sections and folds, the tick sheet (with Journal on and off), the habit page calendar dots, the form's required name, and the emoji sheet's non-emoji message.
 - On the emulator: create from a starter, write the starting entry (blue ring on today), tick and get the sheet, write a linked entry (blue dot appears and opens it), untick from "Done today", pause a past range (hatched, dots kept), a reminder fires with generic text and is skipped on a day already done, Habit win from Journal's Add entry, Habits off hides the type and cancels reminders.
 
