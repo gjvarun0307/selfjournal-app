@@ -23,9 +23,29 @@ A plugin can add journal entry types with `PluginDefinition.entryTypes`; Journal
 - `card: { variant: "cover" | "note", tint }`: `cover` shows the first photo big, `note` is text-only; `tint` is one of `sky`, `sage`, `peach`, `lilac`, `sand`, `mint`.
 - `templateId` is the canvas template id (used by the future Canvas view); pick a stable short string.
 - Entries of a type still list, open and delete if your plugin is later turned off.
+- `startRoute` (optional): when the user picks your type in Journal's type picker, Journal pushes `{ pathname: startRoute, params: { day } }` instead of its editor. Use it when your plugin must ask something first (Habits' `habits.win` opens `/habits/win`, a picker of today's done habits), then hand off to the editor with `newEntryHref`.
+
+## Entry links and the `/journal/edit` contract
+`src/core/entry-links.ts` is the only way another plugin starts a journal entry. Never build `/journal/edit` params by hand.
+- `router.push(newEntryHref({ typeId, day, prefill?, link?, prompt?, returnTo? }))`:
+  - `prefill`: initial raw field values by field key (e.g. `{ habit: "Piano" }`).
+  - `link`: an `EntryLink` `{ pluginId, refId, label, emoji }` saved with the entry. Journal shows it as a chip (`emoji label`) on the card and in the detail view. `label`/`emoji` are a snapshot.
+  - `prompt`: the placeholder of the type's first `longText` field.
+  - `returnTo`: where the editor goes after saving a new entry (`router.dismissTo`); defaults to `/`.
+- `prefill` and `link` travel as JSON strings. `parseNewEntryParams` drops a malformed optional param (never throws) and returns `null` without `typeId` or `day`.
+- Rename your item → emit `entryLink.labelChanged` `{ pluginId, refId, label, emoji }` after your write commits; Journal refreshes every matching chip.
+- Journal emits `journal.entryCreated` and `journal.entryDeleted` (after commit), each with the entry's `links`. Keep your own index of linked entries from these events (Habits: `habit_entry_links`). An entry deleted while your plugin was off leaves a stale index row: handle a missing entry calmly.
+- Journal may be off. Check `useEnabledPlugins().includes("journal")` and offer nothing journal-related (no prompts, no "Write about…") when it is.
+- `routeHref(pathname, params?)` is the single cast for plugin-chosen strings (`returnTo`, `startRoute`) that typed routes can't check.
+
+## Shared core helpers
+Use these instead of copying them into a plugin:
+- `@/core/days/days`: `DayKey` ("YYYY-MM-DD", local), `dayKey`, `shiftDay`, `weekday` (1 = Monday), `weekStart` (Monday), `daysBetween`, `addMonths` (clamps to month end), `dayLabel`. All calendar arithmetic is DST-safe. `@/core/days/use-today`: `useToday()` re-reads the day on focus and when the app returns, so screens follow midnight.
+- `@/core/notifications/notifier`: `expoNotifier` (`permission`, `request`, `scheduleDaily`, `scheduleAt`, `cancel`, `cancelByPrefix`). Prefix every id with your plugin id (`habits.…`) so `cancelByPrefix` never touches another plugin's. Cancel your notifications in `activate`'s cleanup and re-plan on activate. Put `data: { url: "/your-route" }` in the content to open that route on tap (`use-notification-routes.ts`, already in the root layout). Text stays generic: never name a habit or behaviour. Android allows 500 alarms per app; Habits caps itself at 400.
+- `@/core/ui/inline-confirm`: `<InlineConfirm>` for in-tree confirmations.
 
 ## Plugin screens and routes
-Put screens in `src/plugins/<id>/screens/` (with colocated tests). Add a thin route file in `src/app/` that only imports and renders the screen, and register it in `src/app/_layout.tsx`. After adding a route, start Metro once so `typedRoutes` regenerates `.expo/types/router.d.ts`. Don't use RN `<Modal>` or `Alert` for confirmations (they render above the lock overlay); use inline views.
+Put screens in `src/plugins/<id>/screens/` (with colocated tests). Add a thin route file in `src/app/` that only imports and renders the screen, and register it in `src/app/_layout.tsx`. After adding a route, start Metro once so `typedRoutes` regenerates `.expo/types/router.d.ts`. Don't use RN `<Modal>` or `Alert` for confirmations or sheets (they render above the lock overlay); use in-tree views (`<InlineConfirm>`, or an overlay view like Habits' `screens/sheet.tsx`). Native date/time picker dialogs must close when `useAppLock().locked` turns true.
 
 ## Using `ctx.media`
 `ctx.media` is the shared encrypted photo store.

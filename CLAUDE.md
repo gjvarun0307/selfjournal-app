@@ -12,16 +12,21 @@ Plans run task-by-task with `superpowers:subagent-driven-development`; progress 
 - Load the relevant installed expo skills (expo-overview, expo-router, expo-ui, expo-native-ui, expo-design-system, expo-animation) before UI/Expo work. Don't install new skills without asking the user.
 
 ## Folder map (`@/` = `src/`)
-- `src/app/` Expo Router routes only (`(tabs)/`, `settings/` incl. `settings/reminders`, `journal/` (`new`, `edit`, `[id]`), `onboarding.tsx`, `_layout.tsx`); thin, they render `src/screens/*` or `src/plugins/<id>/screens/*`.
+- `src/app/` Expo Router routes only (`(tabs)/` incl. `habits`, `settings/` incl. `settings/reminders`, `journal/` (`new`, `edit`, `[id]`), `habits/` (`new`, `[id]/index`, `[id]/edit`, `all`, `win`), `onboarding.tsx`, `_layout.tsx`); thin, they render `src/screens/*` or `src/plugins/<id>/screens/*`.
 - `src/screens/` screens: `lock/` (LockGate, `useAppLock`, PIN pad), `onboarding/`, `settings/`.
 - `src/core/db/` `types.ts` (`Db`), `serialized-db.ts` (FIFO + transactions), `migrations.ts`, `core-migrations.ts`, `expo-db.ts` (SQLCipher), `test-db.ts` (better-sqlite3 for tests).
 - `src/core/security/` `db-key.ts` (key in SecureStore), `pin.ts` (PBKDF2 hash, grace period), `app-lock-store.ts`.
-- `src/core/entry-types/` `types.ts` (`EntryTypeDefinition`, field kinds), `validate.ts` (type-id/field checks, `normalizeFields`). Plugins contribute types via `PluginDefinition.entryTypes`.
+- `src/core/entry-types/` `types.ts` (`EntryTypeDefinition`, field kinds, `startRoute`), `validate.ts` (type-id/field checks, `normalizeFields`). Plugins contribute types via `PluginDefinition.entryTypes`.
+- `src/core/entry-links.ts` `EntryLink` (a journal entry's chip pointing at another plugin's item), the `/journal/edit` contract (`newEntryHref`, `parseNewEntryParams`), `routeHref`, event `entryLink.labelChanged`.
+- `src/core/days/` `days.ts` (`DayKey`, `shiftDay`, `weekday`, `weekStart` (Monday), `daysBetween`, `addMonths`, `dayLabel`), `use-today.ts` (`useToday`, follows midnight on resume/focus).
+- `src/core/notifications/` `types.ts` (`Notifier`, `PermissionState`), `notifier.ts` (`expoNotifier`: `scheduleDaily`, `scheduleAt`, `cancel`, `cancelByPrefix`), `use-notification-routes.ts` (a tap opens `data.url`; used in the root layout).
+- `src/core/ui/inline-confirm.tsx` `<InlineConfirm>` (in-tree confirm; never `Alert`).
 - `src/core/media/` encrypted photo store: `media-store.ts` (import/commit/load/remove/sweep), `expo-media.ts` (AES-GCM, files in `files/media/<id>.full|.thumb`), `test-media.ts`, `use-media-uri.ts`, `media-image.tsx` (`<MediaImage>`).
 - `src/core/events/` `bus.ts` (`EventBus`), `types.ts` (`AppEvents`, augmented per plugin).
 - `src/core/plugins/` `types.ts` (`PluginDefinition`, `PluginContext`, `PluginTab`), `host.ts` (migrations + activation), `tabs.ts`, `use-enabled-ids.ts`.
 - `src/core/settings/app-settings.ts` key/value settings in the DB. `src/core/app-provider.tsx` boots services; hooks `useHost`, `useBus`, `useAppSettings`, `useEnabledPlugins`, `usePluginContext`, `useMedia`.
 - `src/plugins/<id>/index.ts` one plugin each; its screens in `src/plugins/<id>/screens/`; `src/plugins/index.ts` exports `ALL_PLUGINS`.
+- `src/plugins/habits/` `types.ts`, `habits-service.ts` (habits, checks, pauses, weeks reached, entry-link index), `use-habits.ts`, `schedule.ts` (planned days, parts of day, weekly counts, pauses), `celebration.ts`/`messages.ts` (tick-moment copy), `emoji.ts`, `starters.ts`, `reminders.ts` (`habits.*` ids, 400 cap), `entry-types.ts` (`habits.win`); `screens/` holds the tab, sheets (in-tree overlays), form, habit page, calendar, All habits, win picker.
 - `src/theme/` `tokens.ts` (single source of colours/spacing/radii/fonts), `use-theme.ts`.
 - Tests colocated: `foo.ts` -> `foo.test.ts(x)`.
 
@@ -33,7 +38,7 @@ Plans run task-by-task with `superpowers:subagent-driven-development`; progress 
 - Native folders (`android/`, `ios/`) are generated (CNG) and **not committed**.
 - Android Auto Backup must be off: `android:allowBackup="false"`.
 - Database encrypted with SQLCipher; key generated on first launch, stored via `expo-secure-store`, **never derived from the PIN**.
-- Notifications (later plans) use generic text and never name a habit or behaviour.
+- Notifications use generic text and never name a habit or behaviour (habit reminders: "SelfJournal" / "A gentle nudge from SelfJournal.").
 - No streaks that reset, no shaming copy, no red alarm styling anywhere.
 - Colours, spacing, radii and fonts come from `src/theme/tokens.ts`. No hard-coded colour literals in components.
 - Plugins never import another plugin's internals. They communicate only via `EventBus` and their `PluginDefinition`.
@@ -44,7 +49,7 @@ Plans run task-by-task with `superpowers:subagent-driven-development`; progress 
 ## Gotchas
 - Inside `db.transaction(async tx => …)` use ONLY `tx`. Calling the outer `db` inside the callback deadlocks (the transaction holds the queue).
 - Never emit or await events inside `db.transaction`; emit after it commits. A handler in another plugin that uses `ctx.db` would wait on the transaction's queue while the transaction waits on the handler: deadlock.
-- Any RN `<Modal>` or `Alert` renders above the app-lock overlay. Screens that open one must close it when the app locks (`locked` from `useAppLock()`).
+- Any RN `<Modal>` or `Alert` renders above the app-lock overlay. Screens that open one must close it when the app locks (`locked` from `useAppLock()`). Sheets are in-tree overlay views (Habits `screens/sheet.tsx`); date/time picker dialogs close on `locked`.
 - With app lock on, FLAG_SECURE (expo-screen-capture) blocks screenshots and Recents thumbnails. To check locked states on a device use `uiautomator dump --compressed`, not screencap (a plain dump includes views hidden from accessibility).
 - Check DB encryption on device: `adb exec-out run-as app.selfjournal head -c 16 files/SQLite/selfjournal.db | xxd` must NOT start with "SQLite format 3". (The quoted `adb shell … sh -c '…'` form silently prints nothing.)
 - Decrypted media only ever exists as in-memory `data:` URIs shown through `<MediaImage>` (expo-image `cachePolicy="none"`). Never write decrypted bytes to disk. Picker/manipulator temp files are deleted right after import.
