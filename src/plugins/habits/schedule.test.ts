@@ -93,6 +93,19 @@ describe("todayView", () => {
     expect(rowMeta(h, 2)).toBe("2 of 4 this week");
   });
 
+  it("a habit paused today but done today goes to done", () => {
+    const p = habit("Paused");
+    const v = todayView({
+      ...base,
+      habits: [p],
+      pausedToday: new Set(["Paused"]),
+      doneToday: new Set(["Paused"]),
+      hour: 8,
+    });
+    expect(ids(v.done)).toEqual(["Paused"]);
+    expect(v.sections).toEqual([]);
+  });
+
   it("hides paused and archived habits", () => {
     const p = habit("Paused");
     const a = habit("Archived", { archivedAt: 5 });
