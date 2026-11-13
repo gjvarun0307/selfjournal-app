@@ -5,6 +5,7 @@ import type { EntryTypeDefinition } from "@/core/entry-types/types";
 import { MediaImage } from "@/core/media/media-image";
 import { useTheme } from "@/theme/use-theme";
 import type { JournalEntry } from "../journal-service";
+import { LinkChips } from "./link-chip";
 import { Rating } from "./rating";
 
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -60,6 +61,7 @@ export function EntryCard({
             <MediaImage id={entry.photoIds[0]} size="thumb" style={{ width: "100%", aspectRatio: 16 / 9 }} />
           ) : null}
           <Text style={{ ...textStyle, fontSize: font.title * 0.8, fontWeight: "600" }}>{title}</Text>
+          <LinkChips links={entry.links} />
           {rating > 0 ? <Rating value={rating} /> : null}
           {longText ? (
             <Text numberOfLines={2} style={textStyle}>
@@ -74,6 +76,7 @@ export function EntryCard({
             <Text style={{ color: colors.text, fontSize: font.small }}>{typeName}</Text>
           </View>
           {title ? <Text style={{ ...textStyle, fontWeight: "600" }}>{title}</Text> : null}
+          <LinkChips links={entry.links} />
           {longText ? (
             <Text numberOfLines={4} style={textStyle}>
               {longText}

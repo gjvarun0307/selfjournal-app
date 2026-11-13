@@ -127,6 +127,20 @@ describe("EntryDetailScreen", () => {
     expect(mockRouter.back).toHaveBeenCalled();
   });
 
+  it("shows each link as a chip", async () => {
+    const { journal, view } = await setup();
+    const e = await journal.create({
+      day: today(),
+      typeId: "habits.win",
+      fields: { habit: "Piano", note: "Scales" },
+      photoIds: [],
+      links: [{ pluginId: "habits", refId: "h1", label: "Piano", emoji: "🎹" }],
+    });
+    await view(e.id);
+    expect(await screen.findByText("Scales")).toBeTruthy();
+    expect(screen.getByText("🎹 Piano")).toBeTruthy();
+  });
+
   it("shows kind copy when the entry doesn't exist", async () => {
     const { view } = await setup();
     await view("nope");

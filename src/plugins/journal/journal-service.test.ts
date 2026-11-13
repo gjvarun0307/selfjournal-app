@@ -131,6 +131,92 @@ describe("JournalService", () => {
     expect(fn).toHaveBeenCalledTimes(3);
   });
 
+  describe("links", () => {
+    const piano = { pluginId: "habits", refId: "h1", label: "Piano", emoji: "🎹" };
+
+    it("create stores links, get returns them and journal.entryCreated carries them", async () => {
+      const { ctx, service } = await setup();
+      const seen: unknown[] = [];
+      ctx.bus.on("journal.entryCreated", (p) => {
+        seen.push(p);
+      });
+      const e = await service.create({ day: "2026-05-10", typeId: "habits.win", fields: { habit: "Piano" }, photoIds: [], links: [piano] });
+      expect(e.links).toEqual([piano]);
+      expect((await service.get(e.id))?.links).toEqual([piano]);
+      expect((await service.listDay("2026-05-10"))[0].links).toEqual([piano]);
+      expect(seen).toEqual([{ entryId: e.id, typeId: "habits.win", day: "2026-05-10", links: [piano] }]);
+    });
+
+    it("an entry without links has an empty list", async () => {
+      const { ctx, service } = await setup();
+      const seen: { links: unknown }[] = [];
+      ctx.bus.on("journal.entryCreated", (p) => {
+        seen.push(p);
+      });
+      const e = await service.create({ day: "2026-05-10", typeId: "journal.day", fields: { text: "x" }, photoIds: [] });
+      expect(e.links).toEqual([]);
+      expect((await service.get(e.id))?.links).toEqual([]);
+      expect(seen[0].links).toEqual([]);
+    });
+
+    it("update keeps the entry's links", async () => {
+      const { service } = await setup();
+      const e = await service.create({ day: "2026-05-10", typeId: "habits.win", fields: { habit: "Piano" }, photoIds: [], links: [piano] });
+      const u = await service.update(e.id, { fields: { note: "went well" }, photoIds: [] });
+      expect(u.links).toEqual([piano]);
+      expect((await service.get(e.id))?.links).toEqual([piano]);
+    });
+
+    it("remove emits journal.entryDeleted with the links after the delete commits", async () => {
+      const { services, ctx, service } = await setup();
+      const e = await service.create({ day: "2026-05-10", typeId: "habits.win", fields: { habit: "Piano" }, photoIds: [], links: [piano] });
+      const seen: unknown[] = [];
+      ctx.bus.on("journal.entryDeleted", async (p) => {
+        // Uses the outer db: would deadlock if this ran inside the transaction.
+        const rows = await services.db.all("SELECT * FROM journal_entries WHERE id = ?", [p.entryId]);
+        const links = await services.db.all("SELECT * FROM journal_entry_links WHERE entry_id = ?", [p.entryId]);
+        seen.push({ p, rows: rows.length, links: links.length });
+      });
+      await service.remove(e.id);
+      expect(seen).toEqual([{ p: { entryId: e.id, day: "2026-05-10", links: [piano] }, rows: 0, links: 0 }]);
+    });
+
+    it("relabelLinks updates every matching link and notifies listeners once", async () => {
+      const { service } = await setup();
+      const a = await service.create({ day: "2026-05-10", typeId: "habits.win", fields: { habit: "Piano" }, photoIds: [], links: [piano] });
+      const b = await service.create({ day: "2026-05-11", typeId: "habits.win", fields: { habit: "Piano" }, photoIds: [], links: [piano] });
+      const other = { pluginId: "habits", refId: "h2", label: "Run", emoji: "🏃" };
+      const c = await service.create({ day: "2026-05-11", typeId: "habits.win", fields: { habit: "Run" }, photoIds: [], links: [other] });
+      const fn = jest.fn();
+      service.subscribe(fn);
+      await service.relabelLinks({ pluginId: "habits", refId: "h1", label: "Keys", emoji: "🎼" });
+      const keys = { pluginId: "habits", refId: "h1", label: "Keys", emoji: "🎼" };
+      expect((await service.get(a.id))?.links).toEqual([keys]);
+      expect((await service.get(b.id))?.links).toEqual([keys]);
+      expect((await service.get(c.id))?.links).toEqual([other]);
+      expect(fn).toHaveBeenCalledTimes(1);
+    });
+
+    it("Journal's activate handles entryLink.labelChanged: rows relabelled, shared service listeners hear", async () => {
+      const { host, ctx } = await setup();
+      const shared = getJournalService(ctx, (id) => host.entryType(id));
+      const e = await shared.create({ day: "2026-05-10", typeId: "habits.win", fields: { habit: "Piano" }, photoIds: [], links: [piano] });
+      const fn = jest.fn();
+      shared.subscribe(fn);
+      await host.contextFor("habits").bus.emit("entryLink.labelChanged", { pluginId: "habits", refId: "h1", label: "Keys", emoji: "🎼" });
+      expect((await shared.get(e.id))?.links).toEqual([{ pluginId: "habits", refId: "h1", label: "Keys", emoji: "🎼" }]);
+      expect(fn).toHaveBeenCalledTimes(1);
+    });
+
+    it("with Journal off, entryLink.labelChanged changes nothing", async () => {
+      const { host, service } = await setup();
+      const e = await service.create({ day: "2026-05-10", typeId: "habits.win", fields: { habit: "Piano" }, photoIds: [], links: [piano] });
+      await host.setEnabled("journal", false);
+      await host.contextFor("habits").bus.emit("entryLink.labelChanged", { pluginId: "habits", refId: "h1", label: "Keys", emoji: "🎼" });
+      expect((await service.get(e.id))?.links).toEqual([piano]);
+    });
+  });
+
   it("default ids work and getJournalService memoizes per context", async () => {
     const { ctx, host } = await setup();
     const s1 = getJournalService(ctx, (id) => host.entryType(id));
