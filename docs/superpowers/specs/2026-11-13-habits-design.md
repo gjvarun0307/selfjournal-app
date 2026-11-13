@@ -172,9 +172,10 @@ Tapping the circle:
    - a second pill **only if this tick reached the week's goal**: "Weekly goal reached · 4 of 4";
    - **one** warm line, chosen in this priority order:
      1. **milestone**, if this tick makes the total days done hit **3, 7, 15, 30, 60, 120, 180 or 365** (the user's list; more after 365 can come later): e.g. "That's 30 days of piano." Days done are a total, not in a row, so the wording never implies a streak;
-     2. **first time**, if this is the habit's very first check: e.g. "The first one. Here's to many more." **[Claude's call]**;
-     3. **welcome back**, if the gap since the previous check is at least `max(7, 2 × usual interval)` days, not counting paused days. The usual interval is 1 day for *every day*, 7 / N for *N × a week*, and 7 / (number of weekdays) for *specific weekdays*. So a once-a-week habit gets it after 14 days, not every week **[Claude's call]**. E.g. "Good to see piano again.";
-     4. otherwise a varied encouragement, e.g. "Nice. That's one more.";
+     2. **anniversary**, on the first tick on or after each anniversary of *Started*: 1, 3, 6 and 9 months, 1 year, then every year (the user's list). E.g. "Three months since you started piano." Each one is shown at most once; if several were passed during a long gap, only the latest is shown **[Claude's call]**. A paused or idle habit gets none (there's no tick to show it on). Shown anniversaries are remembered in plugin settings per habit **[Claude's call]**;
+     3. **first time**, if this is the habit's very first check: e.g. "The first one. Here's to many more." **[Claude's call]**;
+     4. **welcome back**, if the gap since the previous check is at least `max(7, 2 × usual interval)` days, not counting paused days. The usual interval is 1 day for *every day*, 7 / N for *N × a week*, and 7 / (number of weekdays) for *specific weekdays*. So a once-a-week habit gets it after 14 days, not every week **[Claude's call]**. E.g. "Good to see piano again.";
+     5. otherwise a varied encouragement, e.g. "Nice. That's one more.";
    - if Journal is on, the **journal question** (varied, §8.3) with **Write about it** and **Not now**;
    - if Journal is off: just the pills and the warm line, and the sheet closes itself after a few seconds or on tap **[Claude's call]**.
 3. The habit moves into "Done today".
@@ -184,7 +185,7 @@ Tapping the circle:
 ### 8.2 Counts that only go up (with honest corrections)
 - **Days done** = number of checks. Unticking a mis-tap lowers it. That's a correction, not a punishment.
 - **Weekly goals reached** (N × a week only): when a tick brings the week's count to the target, the week is recorded as reached, with the target at that moment. Unticking in that same week, which drops the count below that recorded target, removes the record (a mis-tap fix). Later edits to the target never change past weeks **[Claude's call]**. Weeks below target are never recorded or shown.
-- Milestones and welcome-back lines are shown once, at the tick. Nothing is stored for them in Plan 3; Gamification will turn milestones into trophies later.
+- Milestones and welcome-back lines are shown at the tick; nothing is stored for them (a milestone can show again only if unticking and re-ticking crosses it again, which is fine). Anniversaries are remembered so each shows once. Gamification will turn milestones into trophies later.
 
 ### 8.3 Varied messages
 - Three pools of short lines: encouragement, journal questions, and the starting prompt. Each pool has at least 12 lines **[Claude's call]**. Lines may include the habit's emoji and name ("Anything special happen at the piano today?" needs a per-name phrasing, so habit-specific lines use the plain name: "How did piano go today?").
@@ -302,7 +303,7 @@ Routes **[Claude's call]**: `/habits` (tab), `/habits/new`, `/habits/[id]`, `/ha
 
 ## 15. How we'll know it works
 
-- Unit tests for: the planned-today rules, time-of-day ordering, weekly goal recording and correction, the milestone/welcome-back choice, the no-repeat message picker, the emoji grapheme filter, pause merging, reminder planning (skip done, paused, not planned), the link index from events, and the `/journal/edit` params.
+- Unit tests for: the planned-today rules, time-of-day ordering, weekly goal recording and correction, the milestone/anniversary/first-time/welcome-back choice, the no-repeat message picker, the emoji grapheme filter, pause merging, reminder planning (skip done, paused, not planned), the link index from events, and the `/journal/edit` params.
 - Screen tests for: the tab sections and folds, the tick sheet (with Journal on and off), the habit page calendar dots, the form's required name, and the emoji sheet's non-emoji message.
 - On the emulator: create from a starter, write the starting entry (blue ring on today), tick and get the sheet, write a linked entry (blue dot appears and opens it), untick from "Done today", pause a past range (hatched, dots kept), a reminder fires with generic text and is skipped on a day already done, Habit win from Journal's Add entry, Habits off hides the type and cancels reminders.
 
