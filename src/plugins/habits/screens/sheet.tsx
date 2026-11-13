@@ -40,7 +40,7 @@ export function Sheet({ visible, onClose, children }: { visible: boolean; onClos
           accessibilityRole="button"
           accessibilityLabel="Close"
           onPress={onClose}
-          style={[StyleSheet.absoluteFill, { backgroundColor: colors.text, opacity: 0.3 }]}
+          style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim, opacity: 0.4 }]}
         />
       </Animated.View>
       <Animated.View
