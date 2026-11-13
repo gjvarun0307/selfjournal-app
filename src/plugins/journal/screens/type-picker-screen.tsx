@@ -4,7 +4,7 @@ import { FlatList, Pressable, Text, View } from "react-native";
 
 import { useEnabledPlugins, useHost } from "@/core/app-provider";
 import { useTheme } from "@/theme/use-theme";
-import type { DayKey } from "../days";
+import type { DayKey } from "@/core/days/days";
 
 type IconName = keyof typeof Ionicons.glyphMap;
 

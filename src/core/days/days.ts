@@ -18,6 +18,32 @@ export function shiftDay(day: DayKey, n: number): DayKey {
   return dayKey(new Date(y, m - 1, d + n));
 }
 
+/** ISO weekday: 1 = Monday ... 7 = Sunday. */
+export function weekday(day: DayKey): 1 | 2 | 3 | 4 | 5 | 6 | 7 {
+  const [y, m, d] = parse(day);
+  const w = new Date(y, m - 1, d).getDay();
+  return (w === 0 ? 7 : w) as 1 | 2 | 3 | 4 | 5 | 6 | 7;
+}
+
+/** That week's Monday. */
+export function weekStart(day: DayKey): DayKey {
+  return shiftDay(day, 1 - weekday(day));
+}
+
+/** b minus a, in calendar days (DST-safe: compares UTC midnights of the calendar fields). */
+export function daysBetween(a: DayKey, b: DayKey): number {
+  const [ay, am, ad] = parse(a);
+  const [by, bm, bd] = parse(b);
+  return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86_400_000);
+}
+
+/** Adds calendar months, clamping to the target month's last day. */
+export function addMonths(day: DayKey, n: number): DayKey {
+  const [y, m, d] = parse(day);
+  const lastDay = new Date(y, m - 1 + n + 1, 0).getDate();
+  return dayKey(new Date(y, m - 1 + n, Math.min(d, lastDay)));
+}
+
 export function dayLabel(day: DayKey, today: DayKey): string {
   if (day === today) return "Today";
   if (day === shiftDay(today, -1)) return "Yesterday";

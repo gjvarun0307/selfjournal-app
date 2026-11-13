@@ -6,7 +6,7 @@ import { AppProvider, type AppServices } from "@/core/app-provider";
 import { PluginHost } from "@/core/plugins/host";
 import { createTestServices } from "@/core/test-services";
 import { ALL_PLUGINS } from "@/plugins";
-import { dayKey } from "../days";
+import { dayKey } from "@/core/days/days";
 import { getJournalService } from "../journal-service";
 import { pickImages } from "../pick-images";
 import { EntryEditorScreen, type EditorMode } from "./entry-editor-screen";

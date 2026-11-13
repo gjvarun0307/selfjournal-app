@@ -5,14 +5,13 @@ import { AppState, Linking, Pressable, ScrollView, Switch, Text, View } from "re
 import { usePluginContext } from "@/core/app-provider";
 import { useAppLock } from "@/screens/lock";
 import { useTheme } from "@/theme/use-theme";
-import { expoNotifier } from "../notifier";
+import { expoNotifier } from "@/core/notifications/notifier";
+import type { Notifier, PermissionState } from "@/core/notifications/types";
 import {
   DEFAULT_REMINDER,
   readReminder,
   syncReminder,
   writeReminder,
-  type Notifier,
-  type PermissionState,
   type ReminderSettings,
 } from "../reminder";
 

@@ -4,9 +4,9 @@ import { AppProvider, type AppServices } from "@/core/app-provider";
 import { PluginHost } from "@/core/plugins/host";
 import { createTestServices } from "@/core/test-services";
 import { ALL_PLUGINS } from "@/plugins";
-import { dayKey, shiftDay } from "../days";
+import { dayKey, shiftDay } from "@/core/days/days";
 import { getJournalService } from "../journal-service";
-import { expoNotifier } from "../notifier";
+import { expoNotifier } from "@/core/notifications/notifier";
 import { EMPTY_DAY_COPY, JournalDayScreen } from "./day-screen";
 
 let mockId = 0;
@@ -17,7 +17,7 @@ jest.mock("@/screens/lock", () => ({
   useAppLock: () => ({ locked: mockLocked, withSystemPrompt: <T,>(p: () => Promise<T>) => p() }),
 }));
 
-jest.mock("../notifier", () => ({
+jest.mock("@/core/notifications/notifier", () => ({
   expoNotifier: {
     permission: jest.fn().mockResolvedValue("undetermined"),
     request: jest.fn().mockResolvedValue("granted"),
