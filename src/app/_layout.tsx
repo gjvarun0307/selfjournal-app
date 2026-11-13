@@ -48,6 +48,9 @@ function RootStack() {
         <Stack.Screen name="journal/new" options={{ title: "New entry" }} />
         <Stack.Screen name="journal/edit" options={{ title: "Entry" }} />
         <Stack.Screen name="journal/[id]" options={{ title: "Entry" }} />
+        <Stack.Screen name="habits/new" options={{ title: "New habit" }} />
+        <Stack.Screen name="habits/[id]/index" options={{ title: "Habit" }} />
+        <Stack.Screen name="habits/all" options={{ title: "All habits" }} />
       </Stack.Protected>
       <Stack.Protected guard={!onboarded}>
         <Stack.Screen name="onboarding" options={{ headerShown: false }} />
