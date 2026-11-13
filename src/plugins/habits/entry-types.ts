@@ -14,5 +14,6 @@ export const habitsEntryTypes: EntryTypeDefinition[] = [
     titleField: "habit",
     card: { variant: "note", tint: "mint" },
     templateId: "win",
+    startRoute: "/habits/win",
   },
 ];

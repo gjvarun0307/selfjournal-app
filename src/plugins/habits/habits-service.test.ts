@@ -397,5 +397,18 @@ describe("HabitsService", () => {
       expect(await svc.totalDays(other.id)).toBe(1);
       expect((await journal.get(e.id))?.links).toEqual([link(h.id)]);
     });
+
+    it("forgets the habit's shown anniversaries and leaves other habits' alone", async () => {
+      const { ctx, svc } = await setup();
+      const h = await svc.create(input());
+      const other = await svc.create(input({ name: "Walk" }));
+      await ctx.settings.set(`anniv.${h.id}`, JSON.stringify(["1m"]));
+      await ctx.settings.set(`anniv.${other.id}`, JSON.stringify(["3m"]));
+
+      await svc.remove(h.id);
+
+      expect(await ctx.settings.get(`anniv.${h.id}`)).toBeNull();
+      expect(await ctx.settings.get(`anniv.${other.id}`)).toBe(JSON.stringify(["3m"]));
+    });
   });
 });

@@ -1,6 +1,8 @@
-import { Placeholder } from "@/screens/placeholder";
+import { useLocalSearchParams } from "expo-router";
 
-// Stub so typed routes accept the link from the Habits tab; the real screen replaces it.
+import { HabitScreen } from "@/plugins/habits/screens/habit-screen";
+
 export default function HabitRoute() {
-  return <Placeholder title="Habit" note="Coming in the next update" />;
+  const { id } = useLocalSearchParams<{ id: string }>();
+  return <HabitScreen id={id} />;
 }
