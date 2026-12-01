@@ -12,6 +12,11 @@ export interface LineHabit {
 export type Line = (h: LineHabit) => string;
 export type Pool = "encourage" | "journalQuestion" | "starting";
 
+const dayItBegan: Line = () => "Anything you'd like to remember about today, the day it began?";
+
+/** Starting lines that only fit a habit that starts today. Skip them when its Started date is earlier. */
+export const STARTED_TODAY_LINES: readonly Line[] = [dayItBegan];
+
 export const POOLS: Record<Pool, Line[]> = {
   encourage: [
     () => "Nice. That's one more.",
@@ -61,7 +66,7 @@ export const POOLS: Record<Pool, Line[]> = {
     () => "What's the first small step you have in mind?",
     () => "What does this one mean to you right now?",
     () => "If this goes the way you hope, what changes?",
-    () => "Anything you'd like to remember about today, the day it began?",
+    dayItBegan,
   ],
 };
 
@@ -124,17 +129,25 @@ export function pickIndex(poolSize: number, last: number | null, random: () => n
   return i >= last ? i + 1 : i;
 }
 
-/** A random line from `pool`, never the one shown last from it. Remembers it in `msg.last.<pool>`. */
+/**
+ * A random line from `pool`, never the one shown last from it, and never one of `skip`. Remembers it in
+ * `msg.last.<pool>`.
+ */
 export async function nextLine(
   pool: Pool,
   h: LineHabit,
   settings: AppSettings,
   random: () => number = Math.random,
+  skip: readonly Line[] = [],
 ): Promise<string> {
   const key = `msg.last.${pool}`;
   const stored = await settings.get(key);
   const last = stored !== null && /^\d+$/.test(stored) ? Number(stored) : null;
-  const index = pickIndex(POOLS[pool].length, last, random);
+  const lines = POOLS[pool];
+  const allowed = lines.map((_, i) => i).filter((i) => !skip.includes(lines[i]));
+  const choices = allowed.length > 0 ? allowed : lines.map((_, i) => i);
+  const lastPos = last === null ? -1 : choices.indexOf(last);
+  const index = choices[pickIndex(choices.length, lastPos < 0 ? null : lastPos, random)];
   await settings.set(key, String(index));
-  return POOLS[pool][index](h);
+  return lines[index](h);
 }

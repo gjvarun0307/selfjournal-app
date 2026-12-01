@@ -9,6 +9,7 @@ import {
   nextLine,
   pickIndex,
   POOLS,
+  STARTED_TODAY_LINES,
   welcomeBackLine,
   type Pool,
 } from "./messages";
@@ -128,5 +129,31 @@ describe("nextLine", () => {
     const s = await settings();
     await s.set("msg.last.starting", "999");
     expect(await nextLine("starting", HABITS[0], s, () => 0)).toBe(POOLS.starting[0](HABITS[0]));
+  });
+
+  it("skips the lines it is told to skip, and can still give every other line", async () => {
+    const s = await settings();
+    const dayItBegan = STARTED_TODAY_LINES.map((l) => l(HABITS[0]));
+    expect(dayItBegan).toContain("Anything you'd like to remember about today, the day it began?");
+    const seen = new Set<string>();
+    for (let k = 0; k < 40; k++) {
+      await s.delete("msg.last.starting");
+      seen.add(await nextLine("starting", HABITS[0], s, () => k / 40, STARTED_TODAY_LINES));
+    }
+    for (const line of dayItBegan) expect(seen.has(line)).toBe(false);
+    expect(seen.size).toBe(POOLS.starting.length - STARTED_TODAY_LINES.length);
+  });
+
+  it("without a skip list, the day-it-began line is still in the starting pool", async () => {
+    const s = await settings();
+    const line = await nextLine("starting", HABITS[0], s, () => 0.9999999999);
+    expect(line).toBe("Anything you'd like to remember about today, the day it began?");
+  });
+
+  it("never repeats the last line when skipping", async () => {
+    const s = await settings();
+    const a = await nextLine("starting", HABITS[0], s, () => 0, STARTED_TODAY_LINES);
+    const b = await nextLine("starting", HABITS[0], s, () => 0, STARTED_TODAY_LINES);
+    expect(a).not.toBe(b);
   });
 });

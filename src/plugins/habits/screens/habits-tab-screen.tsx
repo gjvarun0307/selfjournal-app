@@ -13,7 +13,7 @@ import { useTheme } from "@/theme/use-theme";
 
 import { chooseCelebration } from "../celebration";
 import type { CheckResult } from "../habits-service";
-import { anniversaryLine, firstLine, milestoneLine, nextLine, welcomeBackLine } from "../messages";
+import { anniversaryLine, firstLine, milestoneLine, nextLine, STARTED_TODAY_LINES, welcomeBackLine } from "../messages";
 import { isPausedOn, rowMeta, todayView, type TodayView } from "../schedule";
 import type { Habit } from "../types";
 import { useHabits, useHabitsVersion } from "../use-habits";
@@ -198,10 +198,11 @@ export function HabitsTabScreen({ started, onStartedShown }: { started?: string;
     (async () => {
       const h = await habits.get(started);
       if (!h) return;
-      const prompt = await nextLine("starting", h, ctx.settings);
+      const skip = h.startedOn === today ? [] : STARTED_TODAY_LINES;
+      const prompt = await nextLine("starting", h, ctx.settings, Math.random, skip);
       if (mounted.current) setStarting({ habit: h, prompt });
     })().catch((e: unknown) => console.warn("[Habits] couldn't show the starting prompt", e));
-  }, [started, journalOn, habits, ctx.settings]);
+  }, [started, journalOn, habits, ctx.settings, today]);
 
   const writeStarting = (m: StartingMoment) => {
     setStarting(null);
@@ -338,7 +339,7 @@ export function HabitsTabScreen({ started, onStartedShown }: { started?: string;
         )}
       </ScrollView>
       <TickSheet moment={moment} onClose={() => setMoment(null)} onWrite={write} />
-      <StartingSheet moment={starting} onClose={() => setStarting(null)} onWrite={writeStarting} />
+      <StartingSheet moment={starting} today={today} onClose={() => setStarting(null)} onWrite={writeStarting} />
     </View>
   );
 }
