@@ -33,7 +33,7 @@ A plugin can add journal entry types with `PluginDefinition.entryTypes`; Journal
   - `prompt`: the placeholder of the type's first `longText` field.
   - `returnTo`: where the editor goes after saving a new entry (`router.dismissTo`); defaults to `/`.
 - `prefill` and `link` travel as JSON strings. `parseNewEntryParams` drops a malformed optional param (never throws) and returns `null` without `typeId` or `day`.
-- Rename your item → emit `entryLink.labelChanged` `{ pluginId, refId, label, emoji }` after your write commits; Journal refreshes every matching chip.
+- Rename your item → emit `entryLink.labelChanged` `{ pluginId, refId, label, emoji }` after your write commits; Journal refreshes every matching chip. Journal only listens while it is on, and the event isn't replayed: an item renamed while Journal is off keeps its old chip label (name and emoji) after Journal is back on.
 - Journal emits `journal.entryCreated` and `journal.entryDeleted` (after commit), each with the entry's `links`. Keep your own index of linked entries from these events (Habits: `habit_entry_links`). An entry deleted while your plugin was off leaves a stale index row: handle a missing entry calmly.
 - Journal may be off. Check `useEnabledPlugins().includes("journal")` and offer nothing journal-related (no prompts, no "Write about…") when it is.
 - `routeHref(pathname, params?)` is the single cast for plugin-chosen strings (`returnTo`, `startRoute`) that typed routes can't check.
@@ -41,7 +41,7 @@ A plugin can add journal entry types with `PluginDefinition.entryTypes`; Journal
 ## Shared core helpers
 Use these instead of copying them into a plugin:
 - `@/core/days/days`: `DayKey` ("YYYY-MM-DD", local), `dayKey`, `shiftDay`, `weekday` (1 = Monday), `weekStart` (Monday), `daysBetween`, `addMonths` (clamps to month end), `dayLabel`. All calendar arithmetic is DST-safe. `@/core/days/use-today`: `useToday()` re-reads the day on focus and when the app returns, so screens follow midnight.
-- `@/core/notifications/notifier`: `expoNotifier` (`permission`, `request`, `scheduleDaily`, `scheduleAt`, `cancel`, `cancelByPrefix`). Prefix every id with your plugin id (`habits.…`) so `cancelByPrefix` never touches another plugin's. Cancel your notifications in `activate`'s cleanup and re-plan on activate. Put `data: { url: "/your-route" }` in the content to open that route on tap (`use-notification-routes.ts`, already in the root layout). Text stays generic: never name a habit or behaviour. Android allows 500 alarms per app; Habits caps itself at 400.
+- `@/core/notifications/notifier`: `expoNotifier` (`permission`, `request`, `scheduleDaily`, `scheduleAt`, `scheduleManyAt`, `scheduledIds`, `cancel`, `cancelByPrefix`). To keep many reminders in step, diff like Habits does (`reminders.ts`): read `scheduledIds(prefix)`, `cancel` the ones no longer planned, and `scheduleManyAt` the missing ones (one channel call per batch). Never cancel everything and re-add it. Prefix every id with your plugin id (`habits.…`) so `cancelByPrefix` never touches another plugin's. Cancel your notifications in `activate`'s cleanup and re-plan on activate. Put `data: { url: "/your-route" }` in the content to open that route on tap (`use-notification-routes.ts`, already in the root layout). Text stays generic: never name a habit or behaviour. Android allows 500 alarms per app; Habits caps itself at 400.
 - `@/core/ui/inline-confirm`: `<InlineConfirm>` for in-tree confirmations.
 
 ## Plugin screens and routes

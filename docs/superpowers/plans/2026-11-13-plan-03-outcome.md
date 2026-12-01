@@ -40,6 +40,11 @@ Other things seen on device:
 - The starting sheet says "starts today" even when Started was set to Nov 2 (R-F, as expected).
 - Re-ticking a habit after unticking its only check shows "The first one. Here's to many more." again (the count went back to 0 and up to 1). Consistent with counts that only reflect checks; noted for the final review.
 
+## Known gaps (accepted)
+
+- An entry deleted while Habits is off leaves a stale `habit_entry_links` row; opening it shows Journal's calm "This entry isn't here any more." screen (§11.3).
+- A habit renamed (or given a new emoji) while Journal is off keeps its old chip label on existing Habit win entries. Journal only listens to `entryLink.labelChanged` while it is on, and the event isn't replayed when it comes back (final review M-1). The chip is a snapshot, so nothing breaks.
+
 ## Decisions made in the plan (approved by the user)
 
 | # | Decision |
