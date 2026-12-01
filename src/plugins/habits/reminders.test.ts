@@ -1,3 +1,4 @@
+// Tests run in Europe/London (jest-global-setup.js), so the DST test crosses a real change on any machine.
 import type { Notifier, PermissionState } from "@/core/notifications/types";
 
 import {
@@ -99,7 +100,7 @@ describe("planReminders", () => {
   });
 
   it("keeps local wall-clock times across the DST change", () => {
-    // Window from 2027-03-20 crosses 2027-03-28 (Europe) / 2027-03-14 (US); every item stays at 08:00 local.
+    // The window from 2027-03-20 crosses 2027-03-28, when London moves to BST; every item stays at 08:00 local.
     const items = planReminders({
       habits: [habit({ reminderTimes: ["08:00"] })],
       doneToday: new Set(),
@@ -107,6 +108,8 @@ describe("planReminders", () => {
       now: new Date(2027, 2, 20, 9, 0),
     });
     expect(items).toHaveLength(27);
+    // The window really crosses a change: the UTC offset differs between the first and last reminder.
+    expect(items[0].at.getTimezoneOffset()).not.toBe(items[26].at.getTimezoneOffset());
     expect(items.every((i) => i.at.getHours() === 8 && i.at.getMinutes() === 0)).toBe(true);
   });
 });
