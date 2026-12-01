@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 
-import { useAppSettings } from "@/core/app-provider";
 import { lastEmoji } from "@/core/emoji";
 import type { AppSettings } from "@/core/settings/app-settings";
 import { useTheme } from "@/theme/use-theme";
@@ -39,6 +38,7 @@ export function EmojiSheet({
   visible,
   value,
   shortcuts,
+  settings,
   onDone,
   onClose,
 }: {
@@ -46,11 +46,12 @@ export function EmojiSheet({
   value: string;
   /** Offered under "A few to start with". */
   shortcuts: readonly string[];
+  /** The caller's own (plugin-scoped) settings: recents are read from and kept here. */
+  settings: AppSettings;
   onDone: (emoji: string) => void;
   onClose: () => void;
 }) {
   const { colors, space, radius, font } = useTheme();
-  const settings = useAppSettings();
   const [draft, setDraft] = useState(value);
   const [notEmoji, setNotEmoji] = useState(false);
   const [recent, setRecent] = useState<string[]>([]);

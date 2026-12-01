@@ -5,7 +5,7 @@ import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } 
 import { AppState, Linking, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 
-import { useEnabledPlugins } from "@/core/app-provider";
+import { useEnabledPlugins, usePluginContext } from "@/core/app-provider";
 import { dayLabel, type DayKey } from "@/core/days/days";
 import { useToday } from "@/core/days/use-today";
 import type { CardTint } from "@/core/entry-types/types";
@@ -225,6 +225,7 @@ function HabitForm({
   const { colors, space, radius, font } = useTheme();
   const habits = useHabits();
   const navigation = useNavigation();
+  const { settings } = usePluginContext("habits");
   const journalOn = useEnabledPlugins().includes("journal");
   const { locked, withSystemPrompt } = useAppLock();
   const today = useToday();
@@ -786,6 +787,7 @@ function HabitForm({
         visible={emojiOpen}
         value={values.emoji}
         shortcuts={STARTER_EMOJI}
+        settings={settings}
         onDone={(emoji) => {
           set("emoji", emoji);
           setEmojiOpen(false);
