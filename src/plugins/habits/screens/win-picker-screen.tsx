@@ -6,6 +6,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { usePluginContext } from "@/core/app-provider";
 import type { DayKey } from "@/core/days/days";
 import { newEntryHref } from "@/core/entry-links";
+import { PillButton } from "@/core/ui/pill-button";
 import { useTheme } from "@/theme/use-theme";
 
 import { nextLine } from "../messages";
@@ -64,27 +65,7 @@ export function WinPickerScreen({ day }: { day: DayKey }) {
   };
 
   const pill = (label: string, onPress: () => void, filled: boolean) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: space.xs,
-        minHeight: space.xxl + space.lg,
-        paddingHorizontal: space.lg,
-        borderRadius: radius.pill,
-        backgroundColor: filled ? colors.accent : colors.surface,
-        borderWidth: filled ? 0 : 1,
-        borderColor: colors.border,
-        transform: [{ scale: pressed ? 0.97 : 1 }],
-      })}
-    >
-      {filled ? <Ionicons name="add" size={space.xl} color={colors.accentText} /> : null}
-      <Text style={{ color: filled ? colors.accentText : colors.text, fontSize: font.body, fontWeight: "600" }}>{label}</Text>
-    </Pressable>
+    <PillButton label={label} onPress={onPress} variant={filled ? "filled" : "outline"} icon={filled ? "add" : undefined} />
   );
 
   // No active habit to pick: say so calmly and offer the two ways on, never a dead end.

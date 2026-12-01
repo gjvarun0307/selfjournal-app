@@ -3,12 +3,13 @@ import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import type { DayKey } from "@/core/days/days";
+import { PillButton } from "@/core/ui/pill-button";
 import { useTheme } from "@/theme/use-theme";
 
 import type { Pause } from "../types";
-import { dayFromDialog, localNoon, utcMidnight } from "./date-dialog";
-import { shortDate } from "./habit-calendar";
-import { Sheet } from "./sheet";
+import { dayFromDialog, localNoon, utcMidnight } from "@/core/ui/date-dialog";
+import { shortDate } from "@/core/days/format";
+import { Sheet } from "@/core/ui/sheet";
 
 export const UNTIL_BEFORE_FROM = "The end can't be before the start.";
 
@@ -134,24 +135,7 @@ export function PauseSheet({
             {UNTIL_BEFORE_FROM}
           </Text>
         ) : null}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Save"
-          accessibilityState={{ disabled: busy }}
-          disabled={busy}
-          onPress={() => void save()}
-          style={({ pressed }) => ({
-            minHeight: space.xxl + space.lg,
-            alignItems: "center",
-            justifyContent: "center",
-            borderRadius: radius.pill,
-            backgroundColor: colors.accent,
-            opacity: busy ? 0.6 : 1,
-            transform: [{ scale: pressed ? 0.97 : 1 }],
-          })}
-        >
-          <Text style={{ color: colors.accentText, fontSize: font.body, fontWeight: "600" }}>Save</Text>
-        </Pressable>
+        <PillButton label="Save" onPress={() => void save()} disabled={busy} />
         {pauses.length > 0 ? (
           <View style={{ gap: space.xs }}>
             <Text style={{ color: colors.textMuted, fontSize: font.small, fontWeight: "600" }}>Pauses</Text>

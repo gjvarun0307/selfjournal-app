@@ -1,13 +1,14 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
 import type { DayKey } from "@/core/days/days";
+import { PillButton } from "@/core/ui/pill-button";
 import { useTheme } from "@/theme/use-theme";
 
 import type { DayMark } from "./habit-calendar";
 import { longDate } from "./habits-tab-screen";
-import { Sheet } from "./sheet";
+import { Sheet } from "@/core/ui/sheet";
 
 /**
  * One past day of a habit: "Mark done" when it isn't done (no celebration, just a quiet note), else
@@ -30,7 +31,7 @@ export function DaySheet({
   onUnmark: (day: DayKey) => Promise<void>;
   onWrite: (day: DayKey) => void;
 }) {
-  const { colors, space, radius, font } = useTheme();
+  const { colors, space, font } = useTheme();
   const [marked, setMarked] = useState(false);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -55,29 +56,9 @@ export function DaySheet({
   };
 
   const button = (label: string, onPress: () => void, filled: boolean) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: busy }}
-      disabled={busy}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        flex: 1,
-        minHeight: space.xxl + space.lg,
-        alignItems: "center",
-        justifyContent: "center",
-        paddingHorizontal: space.lg,
-        borderRadius: radius.pill,
-        backgroundColor: filled ? colors.accent : colors.surface,
-        borderWidth: filled ? 0 : 1,
-        borderColor: colors.border,
-        transform: [{ scale: pressed ? 0.97 : 1 }],
-      })}
-    >
-      <Text style={{ color: filled ? colors.accentText : colors.text, fontSize: font.body, fontWeight: "600" }}>
-        {label}
-      </Text>
-    </Pressable>
+    <View style={{ flex: 1 }}>
+      <PillButton label={label} onPress={onPress} variant={filled ? "filled" : "outline"} disabled={busy} />
+    </View>
   );
 
   return (

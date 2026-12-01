@@ -6,7 +6,7 @@ import type { EntryLink } from "@/core/entry-links";
 import type { CardTint } from "@/core/entry-types/types";
 import type { PluginContext } from "@/core/plugins/types";
 
-import { lastEmoji } from "./emoji";
+import { lastEmoji } from "@/core/emoji";
 import { mergePauses } from "./schedule";
 import type { Frequency, Habit, HabitInput, Pause, TimeOfDay, Weekday } from "./types";
 
