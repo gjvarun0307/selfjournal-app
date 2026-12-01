@@ -8,6 +8,7 @@ import { useEnabledPlugins, usePluginContext } from "@/core/app-provider";
 import type { DayKey } from "@/core/days/days";
 import { useToday } from "@/core/days/use-today";
 import { newEntryHref } from "@/core/entry-links";
+import { sheetBehindProps } from "@/core/ui/sheet";
 import type { AppSettings } from "@/core/settings/app-settings";
 import { useTheme } from "@/theme/use-theme";
 
@@ -292,7 +293,11 @@ export function HabitsTabScreen({ started, onStartedShown }: { started?: string;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScrollView contentContainerStyle={{ paddingBottom: space.xxl }}>
+      <ScrollView
+        testID="habits-list"
+        {...sheetBehindProps(moment !== null || starting !== null)}
+        contentContainerStyle={{ paddingBottom: space.xxl }}
+      >
         <View
           style={{
             flexDirection: "row",

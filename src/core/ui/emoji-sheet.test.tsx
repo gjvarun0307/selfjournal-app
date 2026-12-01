@@ -7,9 +7,10 @@ import { createTestServices } from "@/core/test-services";
 import { ALL_PLUGINS } from "@/plugins";
 import { tokens } from "@/theme/tokens";
 
-import { EmojiSheet, NOT_EMOJI_LINE, STARTER_EMOJI } from "./emoji-sheet";
+import { EmojiSheet, NOT_EMOJI_LINE } from "./emoji-sheet";
 
-const RECENT = "plugin.habits.emoji.recent";
+const RECENT = "emoji.recent";
+const SHORTCUTS = ["🎵", "🎨", "🏃", "🧘", "🌱", "✍️", "🍎", "💧"];
 
 async function setup(value = "✨", recent?: string[]) {
   const core = createTestServices();
@@ -21,7 +22,7 @@ async function setup(value = "✨", recent?: string[]) {
   const onClose = jest.fn();
   await render(
     <AppProvider boot={() => Promise.resolve(services)}>
-      <EmojiSheet visible value={value} onDone={onDone} onClose={onClose} />
+      <EmojiSheet visible value={value} shortcuts={SHORTCUTS} onDone={onDone} onClose={onClose} />
     </AppProvider>,
   );
   await screen.findByLabelText("Emoji");
@@ -73,9 +74,8 @@ describe("EmojiSheet", () => {
     expect(screen.queryByText(NOT_EMOJI_LINE)).toBeNull();
   });
 
-  it("offers the starter shortcuts", async () => {
+  it("offers the shortcuts it is given", async () => {
     await setup();
-    expect(STARTER_EMOJI).toEqual(["🎵", "🎨", "🏃", "🧘", "🌱", "✍️", "🍎", "💧"]);
     await fireEvent.press(screen.getByLabelText("Use 🌱"));
     expect(preview()).toBe("🌱");
   });

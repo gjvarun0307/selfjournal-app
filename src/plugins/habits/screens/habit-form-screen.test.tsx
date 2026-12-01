@@ -419,6 +419,7 @@ describe("HabitFormScreen: lock and leaving", () => {
     await fireEvent.changeText(await screen.findByLabelText("Name"), "Piano");
     await fireEvent.press(screen.getByLabelText("Change emoji"));
     expect(screen.getByLabelText("Emoji")).toBeTruthy();
+    expect(screen.getByLabelText("Use 🌱")).toBeTruthy(); // the Habits starter shortcuts
     await fireEvent.press(screen.getByLabelText("Use this"));
     await attemptLeave();
     expect(screen.getByText("Leave without saving?")).toBeTruthy();

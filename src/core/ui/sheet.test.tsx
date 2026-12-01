@@ -3,7 +3,7 @@ import { StyleSheet, Text, useColorScheme } from "react-native";
 
 import { tokens } from "@/theme/tokens";
 
-import { Sheet } from "./sheet";
+import { Sheet, sheetBehindProps } from "./sheet";
 
 jest.mock("react-native/Libraries/Utilities/useColorScheme", () => ({ __esModule: true, default: jest.fn(() => "light") }));
 
@@ -38,5 +38,12 @@ describe("Sheet", () => {
     );
     expect(screen.queryByText("Inside")).toBeNull();
     expect(screen.queryByLabelText("Close", { includeHiddenElements: true })).toBeNull();
+  });
+});
+
+describe("sheetBehindProps", () => {
+  it("hides what is behind an open sheet from screen readers", () => {
+    expect(sheetBehindProps(true).importantForAccessibility).toBe("no-hide-descendants");
+    expect(sheetBehindProps(false).importantForAccessibility).toBe("auto");
   });
 });

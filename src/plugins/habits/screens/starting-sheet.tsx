@@ -1,11 +1,12 @@
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
 import type { DayKey } from "@/core/days/days";
+import { PillButton } from "@/core/ui/pill-button";
 import { useTheme } from "@/theme/use-theme";
 
 import type { Habit } from "../types";
-import { shortDate } from "./habit-calendar";
-import { Sheet } from "./sheet";
+import { shortDate } from "@/core/days/format";
+import { Sheet } from "@/core/ui/sheet";
 
 export const STARTING_QUESTION = "Want to write a few words about starting?";
 export const STARTING_BODY = "What made you want to begin? It becomes the first page of this habit's story.";
@@ -30,30 +31,6 @@ export function StartingSheet({
 }) {
   const { colors, space, radius, font } = useTheme();
 
-  const button = (label: string, onPress: () => void, filled: boolean) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        flex: 1,
-        minHeight: space.xxl + space.lg,
-        alignItems: "center",
-        justifyContent: "center",
-        paddingHorizontal: space.lg,
-        borderRadius: radius.pill,
-        backgroundColor: filled ? colors.accent : colors.surface,
-        borderWidth: filled ? 0 : 1,
-        borderColor: colors.border,
-        transform: [{ scale: pressed ? 0.97 : 1 }],
-      })}
-    >
-      <Text style={{ color: filled ? colors.accentText : colors.text, fontSize: font.body, fontWeight: "600" }}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-
   const habit = moment?.habit;
   return (
     <Sheet visible={moment !== null} onClose={onClose}>
@@ -77,8 +54,12 @@ export function StartingSheet({
           </Text>
           <Text style={{ color: colors.textMuted, fontSize: font.body, lineHeight: font.body * 1.4 }}>{STARTING_BODY}</Text>
           <View style={{ flexDirection: "row", gap: space.md, marginTop: space.sm }}>
-            {button("Not now", onClose, false)}
-            {button("Write about it", () => onWrite(moment), true)}
+            <View style={{ flex: 1 }}>
+              <PillButton label="Not now" onPress={onClose} variant="outline" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <PillButton label="Write about it" onPress={() => onWrite(moment)} />
+            </View>
           </View>
         </>
       ) : null}
