@@ -450,6 +450,32 @@ describe("HabitsTabScreen: the starting prompt", () => {
     expect(consumed).toHaveBeenCalledTimes(1);
   });
 
+  it("for a backdated start, reads 'started <date>' and doesn't ask about the day it began", async () => {
+    at(9);
+    jest.spyOn(Math, "random").mockReturnValue(0.9999999999);
+    const { add, view } = await setup();
+    const piano = await add("Piano", "🎹", "any", { kind: "daily" }, "2026-11-02");
+    await view({ started: piano.id });
+    expect(await screen.findByText("🎹 Piano · started Nov 2")).toBeTruthy();
+    expect(screen.queryByText("🎹 Piano · starts today")).toBeNull();
+    await fireEvent.press(screen.getByLabelText("Write about it"));
+    const href = mockPush.mock.calls[0][0] as { params: Record<string, string> };
+    expect(href.params.prompt).not.toMatch(/day it began/);
+    expect(POOLS.starting.map((line) => line({ name: "Piano", emoji: "🎹" }))).toContain(href.params.prompt);
+  });
+
+  it("a habit started today may get the day-it-began line", async () => {
+    at(9);
+    jest.spyOn(Math, "random").mockReturnValue(0.9999999999);
+    const { add, view } = await setup();
+    const piano = await add("Piano", "🎹");
+    await view({ started: piano.id });
+    expect(await screen.findByText("🎹 Piano · starts today")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Write about it"));
+    const href = mockPush.mock.calls[0][0] as { params: Record<string, string> };
+    expect(href.params.prompt).toBe("Anything you'd like to remember about today, the day it began?");
+  });
+
   it("with Journal off, no starting prompt", async () => {
     at(9);
     const { add, view } = await setup({ journal: false });

@@ -1,8 +1,10 @@
 import { Pressable, Text, View } from "react-native";
 
+import type { DayKey } from "@/core/days/days";
 import { useTheme } from "@/theme/use-theme";
 
 import type { Habit } from "../types";
+import { shortDate } from "./habit-calendar";
 import { Sheet } from "./sheet";
 
 export const STARTING_QUESTION = "Want to write a few words about starting?";
@@ -17,10 +19,12 @@ export interface StartingMoment {
 /** Right after a habit is created (Journal on): a one-time, skippable invitation to write about starting. */
 export function StartingSheet({
   moment,
+  today,
   onClose,
   onWrite,
 }: {
   moment: StartingMoment | null;
+  today: DayKey;
   onClose: () => void;
   onWrite: (m: StartingMoment) => void;
 }) {
@@ -65,7 +69,7 @@ export function StartingSheet({
             }}
           >
             <Text style={{ color: colors.text, fontSize: font.small, fontWeight: "600" }}>
-              {`${habit.emoji} ${habit.name} · starts today`}
+              {`${habit.emoji} ${habit.name} · ${habit.startedOn === today ? "starts today" : `started ${shortDate(habit.startedOn, today)}`}`}
             </Text>
           </View>
           <Text style={{ color: colors.text, fontSize: font.title, fontWeight: "600", lineHeight: font.title * 1.3 }}>
