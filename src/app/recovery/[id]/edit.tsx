@@ -1,5 +1,8 @@
-import { Placeholder } from "@/screens/placeholder";
+import { useLocalSearchParams } from "expo-router";
+
+import { BehaviourFormScreen } from "@/plugins/recovery/screens/behaviour-form-screen";
 
 export default function EditBehaviourRoute() {
-  return <Placeholder title="Edit" note="Coming in the next update" />;
+  const { id } = useLocalSearchParams<{ id: string }>();
+  return <BehaviourFormScreen id={id} />;
 }

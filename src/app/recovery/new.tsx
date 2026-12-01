@@ -1,5 +1,5 @@
-import { Placeholder } from "@/screens/placeholder";
+import { BehaviourFormScreen } from "@/plugins/recovery/screens/behaviour-form-screen";
 
 export default function NewBehaviourRoute() {
-  return <Placeholder title="New" note="Coming in the next update" />;
+  return <BehaviourFormScreen />;
 }
