@@ -42,23 +42,23 @@ function plan(habits: Habit[], over: { doneToday?: string[]; pauses?: Map<string
   });
 }
 
-const dayOf = (id: string) => id.split(".")[2];
+const dayOf = (id: string) => id.split(".")[1];
 
 describe("planReminders", () => {
   it("plans today's later time plus 27 more days of both times", () => {
     const items = plan([habit()]);
     expect(items).toHaveLength(55);
-    expect(items[0].id).toBe("habits.h1.2026-11-13.2100");
+    expect(items[0].id).toBe("habits.2026-11-13.2100");
     expect(items[0].at).toEqual(new Date(2026, 10, 13, 21, 0));
-    expect(items[1].id).toBe("habits.h1.2026-11-14.0800");
-    expect(items[54].id).toBe("habits.h1.2026-12-10.2100");
+    expect(items[1].id).toBe("habits.2026-11-14.0800");
+    expect(items[54].id).toBe("habits.2026-12-10.2100");
   });
 
   it("skips today when the habit is already done today", () => {
     const items = plan([habit()], { doneToday: ["h1"] });
     expect(items).toHaveLength(54);
     expect(items.some((i) => dayOf(i.id) === "2026-11-13")).toBe(false);
-    expect(items[0].id).toBe("habits.h1.2026-11-14.0800");
+    expect(items[0].id).toBe("habits.2026-11-14.0800");
   });
 
   it("plans a Mondays-only habit on Mondays only", () => {
@@ -86,17 +86,45 @@ describe("planReminders", () => {
   });
 
   it("caps at 400 items, ordered by time", () => {
-    const habits = Array.from({ length: 20 }, (_, i) =>
-      habit({ id: `h${i}`, reminderTimes: ["07:00", "12:30", "20:00"] }),
-    );
-    const items = plan(habits);
+    const times = Array.from({ length: 15 }, (_, i) => `${String(8 + i).padStart(2, "0")}:00`);
+    const items = plan([habit({ reminderTimes: times })]);
     expect(items).toHaveLength(400);
     for (let i = 1; i < items.length; i++) {
       expect(items[i].at.getTime()).toBeGreaterThanOrEqual(items[i - 1].at.getTime());
     }
-    // Today 20:00 for all 20 habits comes first.
-    expect(items.slice(0, 20).every((i) => i.id.endsWith(".2026-11-13.2000"))).toBe(true);
-    expect(plan(habits, { cap: 10 })).toHaveLength(10);
+    // Today's three later slots (20:00, 21:00, 22:00) come first.
+    expect(items.slice(0, 3).map((i) => i.id)).toEqual([
+      "habits.2026-11-13.2000", "habits.2026-11-13.2100", "habits.2026-11-13.2200",
+    ]);
+    expect(plan([habit()], { cap: 10 })).toHaveLength(10);
+  });
+
+  describe("one alarm per time slot", () => {
+    const MORNING = new Date(2026, 10, 13, 7, 0);
+    const slots = (habits: Habit[], doneToday: string[] = []) =>
+      planReminders({ habits, doneToday: new Set(doneToday), pauses: new Map(), now: MORNING });
+    const a = habit({ id: "a", reminderTimes: ["09:00"] });
+    const b = habit({ id: "b", reminderTimes: ["09:00"] });
+
+    it("two habits at the same time share one slot", () => {
+      const items = slots([a, b]);
+      expect(items).toHaveLength(28);
+      expect(items.filter((i) => i.id === "habits.2026-11-13.0900")).toHaveLength(1);
+    });
+
+    it("today's slot stays while any habit at that time is not done", () => {
+      expect(slots([a, b], ["a"]).map((i) => i.id)).toContain("habits.2026-11-13.0900");
+    });
+
+    it("today's slot goes once every habit at that time is done", () => {
+      const items = slots([a, b], ["a", "b"]);
+      expect(items).toHaveLength(27);
+      expect(items.some((i) => i.id === "habits.2026-11-13.0900")).toBe(false);
+    });
+
+    it("a third habit at another time adds its own slots", () => {
+      expect(slots([a, b, habit({ id: "c", reminderTimes: ["18:00"] })])).toHaveLength(56);
+    });
   });
 
   it("keeps local wall-clock times across the DST change", () => {
@@ -208,7 +236,7 @@ describe("syncHabitReminders", () => {
     await syncHabitReminders(source([h]), n, NOW);
     reset();
     await syncHabitReminders(source([h], ["h1"]), n, NOW);
-    expect(changes(calls)).toEqual(["cancel:habits.h1.2026-11-13.2100"]);
+    expect(changes(calls)).toEqual(["cancel:habits.2026-11-13.2100"]);
     expect(live.has("journal.daily-reminder")).toBe(true);
   });
 
@@ -220,7 +248,7 @@ describe("syncHabitReminders", () => {
     const changed = changes(calls);
     // Today's 12:00 has gone, so 27 days from tomorrow.
     expect(changed).toHaveLength(27);
-    expect(changed.every((c) => c.startsWith("schedule:habits.h1.") && c.endsWith(".1200"))).toBe(true);
+    expect(changed.every((c) => c.startsWith("schedule:habits.") && c.endsWith(".1200"))).toBe(true);
   });
 
   it("a moved time cancels the old ids before scheduling the new ones", async () => {
@@ -238,7 +266,7 @@ describe("syncHabitReminders", () => {
   it("makes at most one batched schedule call (one channel check) per sync", async () => {
     const { n, calls } = fakeNotifier("granted", ["habits.gone.2026-11-14.0800"]);
     await syncHabitReminders(source([habit(), habit({ id: "h2" })]), n, NOW);
-    expect(calls.filter((c) => c.startsWith("batch:"))).toEqual(["batch:110"]);
+    expect(calls.filter((c) => c.startsWith("batch:"))).toEqual(["batch:55"]);
     expect(calls).toContain("cancel:habits.gone.2026-11-14.0800");
   });
 
@@ -268,6 +296,12 @@ describe("syncHabitReminders", () => {
     expect(calls.indexOf("scheduledIds:habits.", 1)).toBe(1 + 1 + 28);
     // The second sync found everything in place.
     expect(calls.slice(1 + 1 + 28 + 1)).toEqual([]);
+  });
+
+  it("cancels a scheduled old-format per-habit id", async () => {
+    const { n, calls } = fakeNotifier("granted", ["habits.h1.2026-11-13.0900"]);
+    await syncHabitReminders(source([habit()]), n, NOW);
+    expect(calls).toContain("cancel:habits.h1.2026-11-13.0900");
   });
 
   it("cancelHabitReminders cancels every habits.* id", async () => {
