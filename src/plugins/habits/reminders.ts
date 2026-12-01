@@ -85,8 +85,14 @@ async function runSync({ svc, n, now: given }: SyncArgs): Promise<void> {
   ]);
   const pauses = new Map(habits.map((h, idx) => [h.id, pauseLists[idx]]));
   const items = planReminders({ habits, doneToday, pauses, now });
-  await n.cancelByPrefix(PREFIX);
-  for (const r of items) await n.scheduleAt(r.id, r.at, HABIT_REMINDER_CONTENT);
+  // Change only what differs. Ids name the habit, day and time, so a planned id that is already scheduled is
+  // already right, and a still-planned reminder is never missing, not even for a moment.
+  const planned = new Set(items.map((r) => r.id));
+  const current = new Set(await n.scheduledIds(PREFIX));
+  // Stale ones go first, which keeps the alarm count under the cap.
+  for (const id of current) if (!planned.has(id)) await n.cancel(id);
+  const missing = items.filter((r) => !current.has(r.id));
+  if (missing.length > 0) await n.scheduleManyAt(missing, HABIT_REMINDER_CONTENT);
 }
 
 // One queue for syncs and cancels, so a cancel always lands after any sync that started before it.

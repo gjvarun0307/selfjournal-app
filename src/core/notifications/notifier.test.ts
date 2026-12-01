@@ -82,6 +82,40 @@ describe("expoNotifier", () => {
     });
   });
 
+  it("scheduleManyAt creates the channel once for the whole batch, then schedules each date trigger", async () => {
+    mocked.scheduleNotificationAsync.mockClear();
+    const a = new Date(2026, 10, 13, 8, 0);
+    const b = new Date(2026, 10, 14, 8, 0);
+    const c = new Date(2026, 10, 15, 8, 0);
+    await expoNotifier.scheduleManyAt(
+      [{ id: "h.a", at: a }, { id: "h.b", at: b }, { id: "h.c", at: c }],
+      { title: "T", body: "B" },
+    );
+    expect(mockOrder).toEqual(["channel:reminders", "schedule", "schedule", "schedule"]);
+    expect(mocked.scheduleNotificationAsync.mock.calls.map((x) => x[0])).toEqual([
+      { identifier: "h.a", content: { title: "T", body: "B" }, trigger: { type: "date", date: a, channelId: "reminders" } },
+      { identifier: "h.b", content: { title: "T", body: "B" }, trigger: { type: "date", date: b, channelId: "reminders" } },
+      { identifier: "h.c", content: { title: "T", body: "B" }, trigger: { type: "date", date: c, channelId: "reminders" } },
+    ]);
+  });
+
+  it("scheduleManyAt with nothing to schedule makes no native calls", async () => {
+    await expoNotifier.scheduleManyAt([], { title: "T", body: "B" });
+    expect(mockOrder).toEqual([]);
+  });
+
+  it("scheduledIds lists only the scheduled ids with that prefix", async () => {
+    mocked.getAllScheduledNotificationsAsync.mockResolvedValueOnce([
+      { identifier: "journal.daily-reminder" },
+      { identifier: "habits.a.2026-11-13.0800" },
+      { identifier: "habits.b.2026-11-14.2100" },
+    ] as never);
+    expect((await expoNotifier.scheduledIds("habits.")).sort()).toEqual([
+      "habits.a.2026-11-13.0800",
+      "habits.b.2026-11-14.2100",
+    ]);
+  });
+
   it("cancelByPrefix cancels exactly the scheduled ids with that prefix", async () => {
     mocked.cancelScheduledNotificationAsync.mockClear();
     mocked.getAllScheduledNotificationsAsync.mockResolvedValueOnce([
