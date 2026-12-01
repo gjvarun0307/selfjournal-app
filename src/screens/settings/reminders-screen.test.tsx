@@ -103,13 +103,14 @@ describe("RemindersScreen", () => {
   });
 
   it("rechecks permission on return to the app and calls every sync", async () => {
+    // After setup: the host's boot activates Recovery, which adds its own AppState listener.
+    const { notifier, ui } = await setup("denied");
     let listener: ((s: AppStateStatus) => void) | undefined;
     const remove = jest.fn();
     jest.spyOn(AppState, "addEventListener").mockImplementationOnce((_type, l) => {
       listener = l as (s: AppStateStatus) => void;
       return { remove };
     });
-    const { notifier, ui } = await setup("denied");
     const view = await render(ui());
     expect(await screen.findByText(DENIED_NOTE)).toBeTruthy();
     expect(sync).not.toHaveBeenCalled();
