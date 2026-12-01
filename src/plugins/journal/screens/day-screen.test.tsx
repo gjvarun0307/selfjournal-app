@@ -22,7 +22,11 @@ jest.mock("@/core/notifications/notifier", () => ({
     permission: jest.fn().mockResolvedValue("undetermined"),
     request: jest.fn().mockResolvedValue("granted"),
     scheduleDaily: jest.fn().mockResolvedValue(undefined),
+    scheduleAt: jest.fn().mockResolvedValue(undefined),
+    scheduleManyAt: jest.fn().mockResolvedValue(undefined),
+    scheduledIds: jest.fn().mockResolvedValue([]),
     cancel: jest.fn().mockResolvedValue(undefined),
+    cancelByPrefix: jest.fn().mockResolvedValue(undefined),
   },
 }));
 

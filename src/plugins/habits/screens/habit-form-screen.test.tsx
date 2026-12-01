@@ -81,6 +81,8 @@ function fakeNotifier(initial: PermissionState, afterRequest: PermissionState = 
     cancel: jest.fn().mockResolvedValue(undefined),
     scheduleAt: jest.fn().mockResolvedValue(undefined),
     cancelByPrefix: jest.fn().mockResolvedValue(undefined),
+    scheduleManyAt: jest.fn().mockResolvedValue(undefined),
+    scheduledIds: jest.fn().mockResolvedValue([]),
   } satisfies Notifier & { state: PermissionState };
   return n;
 }

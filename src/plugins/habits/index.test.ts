@@ -13,6 +13,10 @@ jest.mock("@/core/notifications/notifier", () => {
       scheduleAt: jest.fn(async (id: string, at: Date) => {
         scheduled.set(id, at);
       }),
+      scheduleManyAt: jest.fn(async (items: { id: string; at: Date }[]) => {
+        for (const { id, at } of items) scheduled.set(id, at);
+      }),
+      scheduledIds: jest.fn(async (prefix: string) => [...scheduled.keys()].filter((id) => id.startsWith(prefix))),
       cancel: jest.fn(async (id: string) => {
         scheduled.delete(id);
       }),
@@ -88,9 +92,8 @@ describe("habits plugin reminders", () => {
     await remindersSettled();
     expect(habitIds()).toHaveLength(28);
     expect(habitIds()).toContain(`habits.${h.id}.2026-11-13.2100`);
-    expect(notifier.scheduleAt).toHaveBeenCalledWith(
-      `habits.${h.id}.2026-11-13.2100`,
-      new Date(2026, 10, 13, 21, 0),
+    expect(notifier.scheduleManyAt).toHaveBeenLastCalledWith(
+      expect.arrayContaining([{ id: `habits.${h.id}.2026-11-13.2100`, at: new Date(2026, 10, 13, 21, 0) }]),
       { title: "SelfJournal", body: "A gentle nudge from SelfJournal.", data: { url: "/habits" } },
     );
   });
@@ -99,8 +102,13 @@ describe("habits plugin reminders", () => {
     const { svc } = await setup();
     const h = await svc.create(input());
     await remindersSettled();
+    jest.clearAllMocks();
     await svc.check(h.id, "2026-11-13");
     await remindersSettled();
+    // Only today's reminder changes: nothing else is cancelled or scheduled again.
+    expect(notifier.cancel.mock.calls).toEqual([[`habits.${h.id}.2026-11-13.2100`]]);
+    expect(notifier.cancelByPrefix).not.toHaveBeenCalled();
+    expect(notifier.scheduleManyAt).not.toHaveBeenCalled();
     expect(habitIds()).toHaveLength(27);
     expect(habitIds()).not.toContain(`habits.${h.id}.2026-11-13.2100`);
     expect(habitIds()).toContain(`habits.${h.id}.2026-11-14.2100`);
@@ -119,10 +127,10 @@ describe("habits plugin reminders", () => {
     expect(scheduled.has("journal.daily-reminder")).toBe(true);
 
     // While off, a change made by the shared service doesn't plan anything.
-    notifier.scheduleAt.mockClear();
+    notifier.scheduleManyAt.mockClear();
     await svc.create(input({ name: "Walk" }));
     await remindersSettled();
-    expect(notifier.scheduleAt).not.toHaveBeenCalled();
+    expect(notifier.scheduleManyAt).not.toHaveBeenCalled();
 
     await host.setEnabled("habits", true);
     await remindersSettled();
@@ -134,9 +142,11 @@ describe("habits plugin reminders", () => {
     await svc.create(input());
     await remindersSettled();
     // Slow down scheduling so the disable lands mid-sync.
-    notifier.scheduleAt.mockImplementation(async (id: string, at: Date) => {
-      await new Promise((r) => setImmediate(r));
-      scheduled.set(id, at);
+    notifier.scheduleManyAt.mockImplementation(async (items: readonly { id: string; at: Date }[]) => {
+      for (const { id, at } of items) {
+        await new Promise((r) => setImmediate(r));
+        scheduled.set(id, at);
+      }
     });
     await svc.create(input({ name: "Walk" }));
     await new Promise((r) => setImmediate(r));
@@ -151,7 +161,8 @@ describe("habits plugin reminders", () => {
       const { svc } = await setup();
       await svc.create(input());
       await remindersSettled();
-      expect(notifier.scheduleAt).not.toHaveBeenCalled();
+      expect(notifier.scheduleManyAt).not.toHaveBeenCalled();
+      expect(notifier.cancel).not.toHaveBeenCalled();
       expect(notifier.cancelByPrefix).not.toHaveBeenCalled();
     } finally {
       notifier.permission.mockResolvedValue("granted");

@@ -20,6 +20,8 @@ jest.mock("@/core/notifications/notifier", () => ({
     scheduleAt: jest.fn().mockResolvedValue(undefined),
     cancel: jest.fn().mockResolvedValue(undefined),
     cancelByPrefix: jest.fn().mockResolvedValue(undefined),
+    scheduleManyAt: jest.fn().mockResolvedValue(undefined),
+    scheduledIds: jest.fn().mockResolvedValue([]),
   },
 }));
 
@@ -39,6 +41,8 @@ function fakeNotifier(initial: PermissionState, afterRequest: PermissionState = 
       scheduled.push({ id, hour, minute, content });
     },
     scheduleAt: async () => {},
+    scheduleManyAt: async () => {},
+    scheduledIds: async () => [],
     cancelByPrefix: async () => {},
     cancel: async (id) => {
       calls.push(`cancel:${id}`);
