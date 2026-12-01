@@ -19,7 +19,7 @@ Plans run task-by-task with `superpowers:subagent-driven-development`; progress 
 - `src/core/entry-types/` `types.ts` (`EntryTypeDefinition`, field kinds, `startRoute`), `validate.ts` (type-id/field checks, `normalizeFields`). Plugins contribute types via `PluginDefinition.entryTypes`.
 - `src/core/entry-links.ts` `EntryLink` (a journal entry's chip pointing at another plugin's item), the `/journal/edit` contract (`newEntryHref`, `parseNewEntryParams`), `routeHref`, event `entryLink.labelChanged`.
 - `src/core/days/` `days.ts` (`DayKey`, `shiftDay`, `weekday`, `weekStart` (Monday), `daysBetween`, `addMonths`, `dayLabel`), `use-today.ts` (`useToday`, follows midnight on resume/focus).
-- `src/core/notifications/` `types.ts` (`Notifier`, `PermissionState`), `notifier.ts` (`expoNotifier`: `scheduleDaily`, `scheduleAt`, `cancel`, `cancelByPrefix`), `use-notification-routes.ts` (a tap opens `data.url`; used in the root layout).
+- `src/core/notifications/` `types.ts` (`Notifier`, `PermissionState`), `notifier.ts` (`expoNotifier`: `scheduleDaily`, `scheduleAt`, `scheduleManyAt`, `scheduledIds`, `cancel`, `cancelByPrefix`; sync reminders as a diff, never cancel-all then re-add), `use-notification-routes.ts` (a tap opens `data.url`; used in the root layout).
 - `src/core/ui/inline-confirm.tsx` `<InlineConfirm>` (in-tree confirm; never `Alert`).
 - `src/core/media/` encrypted photo store: `media-store.ts` (import/commit/load/remove/sweep), `expo-media.ts` (AES-GCM, files in `files/media/<id>.full|.thumb`), `test-media.ts`, `use-media-uri.ts`, `media-image.tsx` (`<MediaImage>`).
 - `src/core/events/` `bus.ts` (`EventBus`), `types.ts` (`AppEvents`, augmented per plugin).
