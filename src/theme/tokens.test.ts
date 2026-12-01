@@ -52,6 +52,15 @@ describe("design tokens", () => {
     }
   });
 
+  it("the scrim is a dark, non-red ink in both schemes, darker than the background", () => {
+    for (const c of [tokens.light, tokens.dark]) {
+      expect(luminance(c.scrim)).toBeLessThan(0.02);
+      expect(luminance(c.scrim)).toBeLessThan(luminance(c.background));
+      const hue = hueOf(c.scrim);
+      expect(hue > 15 && hue < 345).toBe(true);
+    }
+  });
+
   it("light and dark define the same tints", () => {
     expect(Object.keys(tokens.dark.tints).sort()).toEqual(Object.keys(tokens.light.tints).sort());
   });

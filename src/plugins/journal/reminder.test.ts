@@ -1,7 +1,8 @@
 import { PluginHost } from "@/core/plugins/host";
 import { createTestServices } from "@/core/test-services";
 import { ALL_PLUGINS } from "@/plugins";
-import { expoNotifier } from "./notifier";
+import { expoNotifier } from "@/core/notifications/notifier";
+import type { Notifier, PermissionState } from "@/core/notifications/types";
 import {
   askOnce,
   readReminder,
@@ -9,16 +10,18 @@ import {
   REMINDER_ID,
   syncReminder,
   writeReminder,
-  type Notifier,
-  type PermissionState,
 } from "./reminder";
 
-jest.mock("./notifier", () => ({
+jest.mock("@/core/notifications/notifier", () => ({
   expoNotifier: {
     permission: jest.fn().mockResolvedValue("granted"),
     request: jest.fn().mockResolvedValue("granted"),
     scheduleDaily: jest.fn().mockResolvedValue(undefined),
+    scheduleAt: jest.fn().mockResolvedValue(undefined),
     cancel: jest.fn().mockResolvedValue(undefined),
+    cancelByPrefix: jest.fn().mockResolvedValue(undefined),
+    scheduleManyAt: jest.fn().mockResolvedValue(undefined),
+    scheduledIds: jest.fn().mockResolvedValue([]),
   },
 }));
 
@@ -37,6 +40,10 @@ function fakeNotifier(initial: PermissionState, afterRequest: PermissionState = 
       calls.push("schedule");
       scheduled.push({ id, hour, minute, content });
     },
+    scheduleAt: async () => {},
+    scheduleManyAt: async () => {},
+    scheduledIds: async () => [],
+    cancelByPrefix: async () => {},
     cancel: async (id) => {
       calls.push(`cancel:${id}`);
     },

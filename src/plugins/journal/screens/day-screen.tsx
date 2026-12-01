@@ -6,12 +6,12 @@ import { FlatList, Pressable, Text, View } from "react-native";
 import { useHost, usePluginContext } from "@/core/app-provider";
 import { useAppLock } from "@/screens/lock";
 import { useTheme } from "@/theme/use-theme";
-import { dayLabel, shiftDay, type DayKey } from "../days";
+import { dayLabel, shiftDay, type DayKey } from "@/core/days/days";
 import type { JournalEntry } from "../journal-service";
-import { expoNotifier } from "../notifier";
+import { expoNotifier } from "@/core/notifications/notifier";
 import { askOnce } from "../reminder";
 import { useJournal } from "../use-journal";
-import { useToday } from "../use-today";
+import { useToday } from "@/core/days/use-today";
 import { EntryCard } from "./entry-card";
 
 export const EMPTY_DAY_COPY = "Nothing here yet. Add whatever's on your mind.";

@@ -4,7 +4,7 @@ import { AppProvider, type AppServices } from "@/core/app-provider";
 import { PluginHost } from "@/core/plugins/host";
 import { createTestServices } from "@/core/test-services";
 import { ALL_PLUGINS } from "@/plugins";
-import { dayKey } from "../days";
+import { dayKey } from "@/core/days/days";
 import { getJournalService } from "../journal-service";
 import { ENTRY_MISSING_COPY, EntryDetailScreen } from "./entry-detail-screen";
 
@@ -125,6 +125,20 @@ describe("EntryDetailScreen", () => {
     await fireEvent.press(screen.getByLabelText("Delete"));
     expect(await journal.get("u1")).toBeNull();
     expect(mockRouter.back).toHaveBeenCalled();
+  });
+
+  it("shows each link as a chip", async () => {
+    const { journal, view } = await setup();
+    const e = await journal.create({
+      day: today(),
+      typeId: "habits.win",
+      fields: { habit: "Piano", note: "Scales" },
+      photoIds: [],
+      links: [{ pluginId: "habits", refId: "h1", label: "Piano", emoji: "🎹" }],
+    });
+    await view(e.id);
+    expect(await screen.findByText("Scales")).toBeTruthy();
+    expect(screen.getByText("🎹 Piano")).toBeTruthy();
   });
 
   it("shows kind copy when the entry doesn't exist", async () => {

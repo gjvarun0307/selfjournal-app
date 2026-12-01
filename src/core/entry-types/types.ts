@@ -18,6 +18,8 @@ export interface EntryTypeDefinition {
   titleField?: string; // key of a "text" field used as the card title
   card: { variant: CardVariant; tint: CardTint };
   templateId: string; // canvas template id, used in Plan 7
+  /** Creation starts at this route (pushed with `{ day }`) instead of Journal's editor. */
+  startRoute?: string;
 }
 export type EntryFieldValue = string | number | null;
 export type EntryFields = Record<string, EntryFieldValue>;
