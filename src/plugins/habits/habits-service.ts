@@ -304,9 +304,16 @@ export function createHabitsService(
         }
         await tx.run("DELETE FROM habits WHERE id = ?", [id]);
       });
-      // The tick moment's anniversary bookkeeping (see the Habits tab) goes with the habit.
-      await ctx.settings.delete(`anniv.${id}`);
-      notify();
+      // The habit is gone now, so screens and reminders must reload whatever happens next.
+      try {
+        // The tick moment's anniversary bookkeeping (see the Habits tab) goes with the habit. A key left behind
+        // is harmless, so a failure here doesn't fail the delete.
+        await ctx.settings.delete(`anniv.${id}`);
+      } catch (e) {
+        console.warn("[Habits] couldn't forget a deleted habit's anniversaries", e);
+      } finally {
+        notify();
+      }
     },
     async check(id, day) {
       checkDay(day, "Day");

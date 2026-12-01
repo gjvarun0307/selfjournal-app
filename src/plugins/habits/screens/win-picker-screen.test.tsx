@@ -10,14 +10,15 @@ import { habitsEntryTypes } from "../entry-types";
 import { getHabitsService } from "../habits-service";
 import { POOLS } from "../messages";
 import type { HabitInput } from "../types";
-import { NOTHING_TICKED_COPY, WinPickerScreen } from "./win-picker-screen";
+import { NO_HABITS_HINT, NO_HABITS_YET_COPY, NOTHING_TICKED_COPY, WinPickerScreen } from "./win-picker-screen";
 
 let mockId = 0;
 jest.mock("expo-crypto", () => ({ randomUUID: () => `id-${++mockId}` }));
 
 const mockReplace = jest.fn();
+const mockBack = jest.fn();
 jest.mock("expo-router", () => ({
-  router: { replace: (...a: unknown[]) => mockReplace(...a), push: jest.fn(), back: jest.fn() },
+  router: { replace: (...a: unknown[]) => mockReplace(...a), push: jest.fn(), back: () => mockBack() },
 }));
 
 const DAY = "2026-11-10";
@@ -56,6 +57,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   jest.setSystemTime(new Date(2026, 10, 13, 12, 0));
   mockReplace.mockClear();
+  mockBack.mockClear();
 });
 afterEach(() => jest.useRealTimers());
 
@@ -112,5 +114,41 @@ describe("WinPickerScreen", () => {
     });
     expect(questions).toContain(p!.prompt);
     expect(href.params.returnTo).toBeUndefined();
+  });
+
+  it("with no habits, offers a new habit or a way back instead of a dead end", async () => {
+    const { view } = await setup();
+    await view();
+
+    expect(await screen.findByText(NO_HABITS_YET_COPY)).toBeTruthy();
+    expect(screen.getByText(NO_HABITS_HINT)).toBeTruthy();
+    expect(screen.queryByText("Which habit is this about?")).toBeNull();
+
+    await fireEvent.press(screen.getByLabelText("New habit"));
+    expect(mockReplace).toHaveBeenCalledWith("/habits/new");
+
+    await fireEvent.press(screen.getByLabelText("Go back"));
+    expect(mockBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("with only archived habits, shows the same empty state", async () => {
+    const { habits, add, view } = await setup();
+    const old = await add("Old", "📦");
+    await habits.setArchived(old.id, true);
+    await view();
+
+    expect(await screen.findByText(NO_HABITS_YET_COPY)).toBeTruthy();
+    expect(screen.getByLabelText("New habit")).toBeTruthy();
+    expect(screen.queryByLabelText("Old")).toBeNull();
+  });
+
+  it("with habits to pick from, shows no empty-state buttons", async () => {
+    const { add, view } = await setup();
+    await add("Piano", "🎹");
+    await view();
+
+    expect(await screen.findByLabelText("Piano")).toBeTruthy();
+    expect(screen.queryByLabelText("New habit")).toBeNull();
+    expect(screen.queryByText(NO_HABITS_YET_COPY)).toBeNull();
   });
 });

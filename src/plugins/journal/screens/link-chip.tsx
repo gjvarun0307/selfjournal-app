@@ -10,13 +10,16 @@ export function LinkChip({ link }: { link: EntryLink }) {
     <View
       style={{
         alignSelf: "flex-start",
+        // A long label shrinks and ends in "…" instead of running past the card.
+        maxWidth: "100%",
+        flexShrink: 1,
         paddingHorizontal: space.md,
         paddingVertical: space.xs,
         borderRadius: radius.pill,
         backgroundColor: colors.surfaceAlt,
       }}
     >
-      <Text numberOfLines={1} style={{ color: colors.text, fontSize: font.small }}>
+      <Text numberOfLines={1} style={{ flexShrink: 1, color: colors.text, fontSize: font.small }}>
         {`${link.emoji} ${link.label}`}
       </Text>
     </View>
