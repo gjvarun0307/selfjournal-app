@@ -9,7 +9,8 @@ import { useTheme } from "@/theme/use-theme";
 import { dayLabel, shiftDay, type DayKey } from "@/core/days/days";
 import type { JournalEntry } from "../journal-service";
 import { expoNotifier } from "@/core/notifications/notifier";
-import { askOnce } from "../reminder";
+import { askOnce } from "@/core/notifications/reminder-setting";
+import { syncReminder } from "../reminder";
 import { useJournal } from "../use-journal";
 import { useToday } from "@/core/days/use-today";
 import { EntryCard } from "./entry-card";
@@ -29,7 +30,9 @@ export function JournalDayScreen() {
   useEffect(() => {
     if (locked || askedRef.current) return;
     askedRef.current = true;
-    askOnce(ctx.settings, expoNotifier, withSystemPrompt).catch((e) => console.warn("Reminder permission", e));
+    askOnce(ctx.settings, expoNotifier, withSystemPrompt)
+      .then(() => syncReminder(ctx.settings, expoNotifier))
+      .catch((e) => console.warn("Reminder permission", e));
   }, [ctx, locked, withSystemPrompt]);
   // null = follow today, so the screen moves on when the date rolls over.
   const [picked, setPicked] = useState<DayKey | null>(null);
