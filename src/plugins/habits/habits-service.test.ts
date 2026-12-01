@@ -398,6 +398,23 @@ describe("HabitsService", () => {
       expect((await journal.get(e.id))?.links).toEqual([link(h.id)]);
     });
 
+    it("still reloads subscribers and resolves when forgetting the anniversaries fails", async () => {
+      const { ctx, svc } = await setup();
+      const h = await svc.create(input());
+      const listener = jest.fn();
+      svc.subscribe(listener);
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+      const del = jest.spyOn(ctx.settings, "delete").mockRejectedValueOnce(new Error("disk"));
+      try {
+        await expect(svc.remove(h.id)).resolves.toBeUndefined();
+        expect(await svc.get(h.id)).toBeNull();
+        expect(listener).toHaveBeenCalled();
+      } finally {
+        del.mockRestore();
+        warn.mockRestore();
+      }
+    });
+
     it("forgets the habit's shown anniversaries and leaves other habits' alone", async () => {
       const { ctx, svc } = await setup();
       const h = await svc.create(input());

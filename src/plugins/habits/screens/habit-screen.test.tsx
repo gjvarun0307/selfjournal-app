@@ -269,6 +269,19 @@ describe("HabitScreen", () => {
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
   });
 
+  it("Delete still goes back when the habit's leftover settings can't be cleared", async () => {
+    const { host, habits, add, view } = await setup();
+    const h = await add();
+    await view(h.id);
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+    jest.spyOn(host.contextFor("habits").settings, "delete").mockRejectedValueOnce(new Error("disk"));
+
+    await fireEvent.press(screen.getByLabelText("Delete"));
+    await fireEvent.press(screen.getByLabelText("Delete"));
+    expect(await habits.get(h.id)).toBeNull();
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  });
+
   it("Edit opens the form; Archive and Unarchive flip the habit", async () => {
     const { habits, add, view } = await setup();
     const h = await add();
