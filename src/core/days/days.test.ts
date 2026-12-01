@@ -1,4 +1,4 @@
-process.env.TZ = "Europe/London";
+// Tests run in Europe/London (jest-global-setup.js), which has DST changes.
 
 import { addMonths, dayKey, dayLabel, daysBetween, shiftDay, weekStart, weekday } from "./days";
 
