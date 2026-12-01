@@ -1,5 +1,5 @@
-import { Placeholder } from "@/screens/placeholder";
+import { RecoveryTabScreen } from "@/plugins/recovery/screens/recovery-tab-screen";
 
 export default function RecoveryTab() {
-  return <Placeholder title="Recovery" note="Coming in the next update" />;
+  return <RecoveryTabScreen />;
 }
