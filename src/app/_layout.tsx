@@ -57,6 +57,12 @@ function RootStack() {
         <Stack.Screen name="habits/[id]/edit" options={{ title: "Edit habit" }} />
         <Stack.Screen name="habits/all" options={{ title: "All habits" }} />
         <Stack.Screen name="habits/win" options={{ title: "Habit win" }} />
+        <Stack.Screen name="recovery/new" options={{ title: "New" }} />
+        {/* The behaviour's page sets its title to the behaviour's name. */}
+        <Stack.Screen name="recovery/[id]/index" options={{ title: "" }} />
+        <Stack.Screen name="recovery/[id]/edit" options={{ title: "Edit" }} />
+        <Stack.Screen name="recovery/archived" options={{ title: "Archived" }} />
+        <Stack.Screen name="recovery/pick" options={{ title: "Which one?" }} />
       </Stack.Protected>
       <Stack.Protected guard={!onboarded}>
         <Stack.Screen name="onboarding" options={{ headerShown: false }} />
