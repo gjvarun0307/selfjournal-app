@@ -89,11 +89,53 @@ Device recheck on 2026-12-01, emulator-5554 (`Medium_Phone`), existing dev build
 
 ## Deferred findings
 
-*(The controller adds the deferred-findings list from the task and final reviews here.)*
+Triaged by the final whole-branch review (2026-12-01). Fixed before merge: I-1 (reminder re-sync), I-2/R-F (backdated "starts today"), M-1 (documented), M-4 (win picker empty state), the reminders TZ pin, `notify` in `finally` on habit delete, and the `LinkChip` width cap. All of the following stay deferred; none blocks merge.
+
+**From the final review**
+- M-2: today's calendar outline uses the same `accent` ring the legend calls "Journal entry". Outline today with `colors.text`/`colors.border` instead.
+- M-3: the habit calendar can't go back before the Started month, so an entry ring on an earlier day can't be seen. Use `min(startedOn, earliest linked-entry day)`.
+- M-5: the tab's sections don't reorder when 12:00 or 17:00 passes while the tab stays in front (the hour is re-read on focus/resume only).
+- M-7: untick then re-tick re-emits `habit.completed` (and `habit.weeklyGoalReached` for weekly habits). Correct for Plan 3; Plan 5 must award at most once per `(habitId, day)` / `(habitId, weekStart)` and never take XP away.
+
+**Code and structure**
+- Lift `Sheet` and a shared `PillButton` to `src/core/ui/` (the pill button is duplicated six times; the habit link row twice). While there, hide content behind an open sheet from TalkBack (`importantForAccessibility="no-hide-descendants"`); `accessibilityViewIsModal` is iOS-only.
+- `habit-form-screen.tsx` is about 830 lines; split out the reminders section.
+- One `frequencyText` ("1 × a week" vs "Once a week") and one date helper module (locale `longDate` vs English month constants).
+- Resume is `removePause` + `addPause`, not atomic; add `endPause(pauseId, until)` in one transaction.
+- `indexLink` existence check and insert are two queue items (a tiny orphan-row race); use `INSERT … SELECT FROM habits`.
+- Edit mode loads all check days to find the earliest; expose `SELECT MIN(day)`.
+- Duplicate links in one journal create would violate the PK and roll back the save; dedupe when multi-link lands.
+- Calendar geometry literals (`space.sm - 2`, gap 2, border 1.5, hatch offsets tuned to 36 dp).
+- No boot-time cancel of `habits.*` if the app is killed within ~1 s of turning Habits off; no AppState-active re-sync (matches §10; now cheap enough to add).
+- The listener path in `use-notification-routes` calls `router.push` unguarded (the cold-start path is guarded).
+- `remindersSettled` test helper is exported from production `reminders.ts`.
+
+**Copy**
+- Some lines assume context: "Was it any different from last time?" / "How did it feel this time?" can show on a first check; "Why X, and why now?" can read as challenging.
+- Name-in-sentence lines read awkwardly for verb-phrase names ("Brush teeth at night").
+- `lastEmoji` accepts text-style symbols (©, ™, VS15 forms); not reproducible with Gboard.
+- Re-ticking after unticking the only check shows "The first one…" again (honest counts; accepted).
+
+**UX and navigation**
+- Back from the new-habit form leaves the starter flow (picker and form share one route).
+- The notification permission request repeats on each added time while not granted (Android returns without a dialog once denied).
+- Empty-state strings differ between screens; the win route's `?day=` isn't validated; PauseSheet Remove has no double-tap guard (idempotent).
+- Failed loads leave a blank body; 2–3 loads on mount plus N+1 per-habit queries; the empty Habits tab shows two "New habit" buttons.
+- Tick circle may briefly un-fill if the reload lands late; the haptic fires even when `check` returns `added: false` (not reachable from the tab).
+- Keyboard over form fields (device check F) still needs a phone with a soft keyboard.
+
+**Tests and validation**
+- DST `weekStart` tests can't distinguish calendar from ms arithmetic; schedule ordering/coverage gaps; no month-end anniversary test; calendar colour mapping untested (device check G covers it); `relabelLinks` with no rows untested.
+- `parseNewEntryParams` and the habits service validate day keys by regex only (accept `2026-02-30`).
+- Test hygiene: a day-screen notifier mock lacks the newer methods; a habits test imports `journal-service` directly; one test reads RNTL fiber internals; TDD RED wasn't shown for the Task 7 hand-over files.
+- ESLint isn't set up (`npx expo lint` in CLAUDE.md doesn't run yet).
 
 ## Must do at the start of Plan 4 (Recovery)
 
 - Recovery should reuse what Plan 3 moved to core instead of copying: `@/core/days` (`weekStart`, `daysBetween`, `addMonths`, `useToday`), `expoNotifier.scheduleAt`/`cancelByPrefix` with `recovery.`-prefixed ids, `<InlineConfirm>`, and the in-tree sheet pattern (H3). If Recovery needs a sheet, lift `src/plugins/habits/screens/sheet.tsx` to `src/core/ui/` first rather than importing it from Habits.
 - Recovery's Recovery note and Slip reflection entries should start through `newEntryHref` with a `link` (`pluginId: "recovery"`), and Recovery should index its links from `journal.entryCreated`/`journal.entryDeleted` like Habits does.
 - The alarm budget is shared: Habits takes up to 400 and Journal 1 of Android's 500 per app. Decide Recovery's share before it schedules anything.
+- Lift `Sheet` and a shared `PillButton` to `src/core/ui/` and add the TalkBack hiding (deferred list) before Recovery builds its own sheets.
+- Recovery's reminders should use the diff pattern (`scheduledIds` + `scheduleManyAt`), not cancel-all then re-add.
 - Decide the open items in the deferred list before reusing the same copy patterns (R-F is fixed).
+- For Plan 5 (Gamification): `habit.completed` and `habit.weeklyGoalReached` can repeat for the same day or week after an untick (M-7); award at most once.
