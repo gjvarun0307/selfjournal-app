@@ -4,19 +4,21 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 
 import { useHost, usePluginContext } from "@/core/app-provider";
+import { routeHref, type EntryLink, type NewEntryParams } from "@/core/entry-links";
 import type { EntryFields, EntryTypeDefinition } from "@/core/entry-types/types";
 import { normalizeFields } from "@/core/entry-types/validate";
 import { useTheme } from "@/theme/use-theme";
-import { dayLabel, type DayKey } from "../days";
+import { dayLabel, type DayKey } from "@/core/days/days";
 import type { JournalEntry } from "../journal-service";
 import { pickImages } from "../pick-images";
 import { useJournal } from "../use-journal";
-import { useToday } from "../use-today";
+import { useToday } from "@/core/days/use-today";
 import { FieldInput } from "./field-input";
-import { InlineConfirm } from "./inline-confirm";
+import { InlineConfirm } from "@/core/ui/inline-confirm";
 import { MAX_PHOTOS, PhotoEditor } from "./photo-editor";
 
-export type EditorMode = { kind: "new"; day: DayKey; typeId: string } | { kind: "edit"; id: string };
+/** New mode takes the public `/journal/edit` params (see `@/core/entry-links`). */
+export type EditorMode = ({ kind: "new" } & NewEntryParams) | { kind: "edit"; id: string };
 
 export const LEAVE_MESSAGE = "Leave without saving? What you wrote here won't be kept.";
 export const SAVE_FAILED_MESSAGE = "This couldn't be saved just now. What you wrote is still here.";
@@ -32,6 +34,18 @@ interface Draft {
   entry: JournalEntry | null;
   initial: Record<string, string>;
   initialPhotos: string[];
+  /** New entries only: saved with the entry. */
+  link?: EntryLink;
+  /** New entries only: where to go after saving. */
+  returnTo?: string;
+}
+
+/** The type as the form shows it: `prompt` becomes the first long-text field's placeholder. */
+function withPrompt(type: EntryTypeDefinition, prompt: string | undefined): EntryTypeDefinition {
+  if (prompt === undefined) return type;
+  const first = type.fields.find((f) => f.kind === "longText");
+  if (!first) return type;
+  return { ...type, fields: type.fields.map((f) => (f === first ? { ...f, placeholder: prompt } : f)) };
 }
 
 function rawFields(type: EntryTypeDefinition, fields: EntryFields): Record<string, string> {
@@ -88,7 +102,15 @@ export function EntryEditorScreen({ mode }: { mode: EditorMode }) {
     state = newType
       ? {
           status: "ready",
-          draft: { type: newType, day: mode.day, entry: null, initial: rawFields(newType, {}), initialPhotos: [] },
+          draft: {
+            type: withPrompt(newType, mode.prompt),
+            day: mode.day,
+            entry: null,
+            initial: rawFields(newType, mode.prefill ?? {}),
+            initialPhotos: [],
+            link: mode.link,
+            returnTo: mode.returnTo,
+          },
         }
       : { status: "missing" };
   } else {
@@ -97,7 +119,7 @@ export function EntryEditorScreen({ mode }: { mode: EditorMode }) {
 
   if (state.status === "loading") return <Calm loading />;
   if (state.status === "missing") return <Calm message={EDIT_UNAVAILABLE_MESSAGE} />;
-  const key = mode.kind === "edit" ? `edit:${mode.id}` : `new:${mode.day}:${mode.typeId}`;
+  const key = mode.kind === "edit" ? `edit:${mode.id}` : `new:${JSON.stringify(mode)}`;
   return <EditorForm key={key} draft={state.draft} isNew={mode.kind === "new"} />;
 }
 
@@ -248,7 +270,13 @@ function EditorForm({ draft, isNew }: { draft: Draft; isNew: boolean }) {
     setSaveFailed(false);
     try {
       if (isNew || !draft.entry) {
-        await journal.create({ day: draft.day, typeId: type.id, fields: result.fields, photoIds: photos });
+        await journal.create({
+          day: draft.day,
+          typeId: type.id,
+          fields: result.fields,
+          photoIds: photos,
+          links: draft.link ? [draft.link] : [],
+        });
       } else {
         // Keep keys this type doesn't know about (older versions, removed fields).
         await journal.update(draft.entry.id, { fields: { ...draft.entry.fields, ...result.fields }, photoIds: photos });
@@ -262,7 +290,7 @@ function EditorForm({ draft, isNew }: { draft: Draft; isNew: boolean }) {
     importedRef.current = [];
     setDone(true);
     disablePrevention();
-    if (isNew) router.dismissTo("/");
+    if (isNew) router.dismissTo(routeHref(draft.returnTo ?? "/"));
     else router.back();
   };
 

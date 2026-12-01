@@ -1,3 +1,4 @@
+import type { Notifier } from "@/core/notifications/types";
 import type { AppSettings } from "@/core/settings/app-settings";
 
 export const REMINDER_ID = "journal.daily-reminder";
@@ -11,15 +12,6 @@ export interface ReminderSettings {
 }
 
 export const DEFAULT_REMINDER: ReminderSettings = { enabled: true, hour: 20, minute: 0 };
-
-export type PermissionState = "granted" | "denied" | "undetermined";
-
-export interface Notifier {
-  permission(): Promise<PermissionState>;
-  request(): Promise<PermissionState>;
-  scheduleDaily(id: string, hour: number, minute: number, content: { title: string; body: string }): Promise<void>;
-  cancel(id: string): Promise<void>;
-}
 
 const ENABLED_KEY = "reminder.enabled";
 const TIME_KEY = "reminder.time";

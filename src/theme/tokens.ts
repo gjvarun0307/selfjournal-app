@@ -11,6 +11,8 @@ export type ColorTokens = {
   border: string;
   positive: string;
   caution: string;
+  /** Dark ink laid over the screen behind a sheet, at partial opacity. Dims in both schemes. */
+  scrim: string;
   /** Soft paper tints for entry cards. Text on them is `text`. */
   tints: Record<CardTint, string>;
 };
@@ -27,6 +29,7 @@ const light: ColorTokens = {
   border: "#DDD3BE",
   positive: "#5B8A5A",
   caution: "#C48A1E",
+  scrim: "#1F1C18",
   tints: {
     sky: "#DDE8F2",
     sage: "#E0EAD7",
@@ -48,6 +51,7 @@ const dark: ColorTokens = {
   border: "#4A4337",
   positive: "#8DBB8A",
   caution: "#E0B04A",
+  scrim: "#0B0A08",
   tints: {
     sky: "#2A3744",
     sage: "#2F3A2B",

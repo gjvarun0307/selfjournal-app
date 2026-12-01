@@ -7,7 +7,8 @@ import { MediaImage } from "@/core/media/media-image";
 import { useTheme } from "@/theme/use-theme";
 import type { JournalEntry } from "../journal-service";
 import { useJournal } from "../use-journal";
-import { InlineConfirm } from "./inline-confirm";
+import { InlineConfirm } from "@/core/ui/inline-confirm";
+import { LinkChips } from "./link-chip";
 import { Rating } from "./rating";
 
 export const ENTRY_MISSING_COPY = "This entry isn't here any more.";
@@ -105,6 +106,7 @@ export function EntryDetailScreen({ id }: { id: string }) {
       contentContainerStyle={{ padding: space.lg, gap: space.lg }}
     >
       <Stack.Screen options={{ title }} />
+      <LinkChips links={entry.links} />
       {rows.map((r) => {
         const isRating = r.kind === "rating";
         const rating = Number(r.value);
