@@ -5,7 +5,7 @@ import type { EntryLink } from "@/core/entry-links";
 import { journalEntryTypes } from "./entry-types";
 import { expoNotifier } from "@/core/notifications/notifier";
 import { relabelEntryLinks } from "./journal-service";
-import { REMINDER_ID, syncReminder } from "./reminder";
+import { DEFAULT_REMINDER, REMINDER_ID, syncReminder } from "./reminder";
 
 declare module "@/core/events/types" {
   interface AppEvents {
@@ -21,6 +21,12 @@ export const journalPlugin: PluginDefinition = {
   icon: "book",
   tab: { route: "index", title: "Journal", icon: "book", order: 10 },
   entryTypes: journalEntryTypes,
+  reminder: {
+    title: "Journal",
+    note: "A gentle nudge to check in each day",
+    defaults: DEFAULT_REMINDER,
+    sync: (ctx) => syncReminder(ctx.settings, expoNotifier).then(() => undefined),
+  },
   activate(ctx) {
     ctx.bus.on("entryLink.labelChanged", (p) => relabelEntryLinks(ctx, p));
     syncReminder(ctx.settings, expoNotifier).catch((e) => console.warn("Could not sync the daily reminder", e));

@@ -5,6 +5,7 @@ import type { AppEvents, EventHandler } from "@/core/events/types";
 import type { AppSettings } from "@/core/settings/app-settings";
 import type { EntryTypeDefinition } from "@/core/entry-types/types";
 import type { MediaStore } from "@/core/media/types";
+import type { ReminderSetting } from "@/core/notifications/reminder-setting";
 import type { TabRoute } from "./tab-routes";
 
 /** Event bus as a plugin sees it: the host owns the subscriptions and drops them when the plugin is turned off. */
@@ -38,6 +39,15 @@ export interface PluginTab {
   order: number;
 }
 
+/** A reminder the plugin lets the user tune on Settings > Reminders. Values live in the plugin's own settings. */
+export interface ReminderContribution {
+  title: string;
+  note: string;
+  defaults: ReminderSetting;
+  /** Re-plans the plugin's notifications from its stored setting (and cancels them when it is off). */
+  sync(ctx: PluginContext): Promise<void>;
+}
+
 export interface PluginDefinition {
   id: string;
   name: string;
@@ -47,6 +57,7 @@ export interface PluginDefinition {
   tab?: PluginTab;
   /** Entry types this plugin contributes. Ids must be `<pluginId>.<name>`. */
   entryTypes?: EntryTypeDefinition[];
+  reminder?: ReminderContribution;
   /** Subscribe via `ctx.bus.on` (dropped automatically on disable). A returned cleanup is only for other resources. */
   activate?(ctx: PluginContext): (() => void) | void;
 }
