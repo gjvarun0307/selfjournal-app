@@ -65,17 +65,28 @@ describe("first launch of the version that adds Gamification (spec §5)", () => 
     expect(state.map((r) => r.id)).not.toContain("gamification");
 
     // Days later, this version starts: Recovery activates (its catch-up starts), then the host awaits the
-    // `gamification` row's insert before activating Gamification. A slow insert lets Recovery's catch-up
-    // finish and emit inside that gap, before Gamification has subscribed: the host must hold those emits.
+    // `gamification` row's insert before activating Gamification. The insert is held until Recovery's catch-up
+    // has written its marker and (without the host's gate) emitted, before Gamification subscribes: the host must
+    // hold those emits. Waiting on the marker write, not on the emits, can't deadlock with the gate in place.
     jest.setSystemTime(new Date(2026, 11, 1, 12, 0));
+    let insertWaiting: (() => void) | null = null;
     const slowInsertDb: Db = {
       exec: (sql) => services.db.exec(sql),
       all: (sql, params) => services.db.all(sql, params),
       first: (sql, params) => services.db.first(sql, params),
       transaction: (fn) => services.db.transaction(fn),
       run: async (sql, params) => {
-        if (sql.startsWith("INSERT INTO plugin_state")) await new Promise((r) => setTimeout(r, 100));
-        return services.db.run(sql, params);
+        if (sql.startsWith("INSERT INTO plugin_state")) {
+          await new Promise<void>((r) => {
+            insertWaiting = r;
+            setTimeout(r, 2000); // fallback only; the marker write releases it first
+          });
+          insertWaiting = null;
+        }
+        const result = await services.db.run(sql, params);
+        // A macrotask after the marker, so an ungated batch of emits has already run.
+        if (sql.includes("clean_emitted_through") && insertWaiting) setTimeout(insertWaiting, 0);
+        return result;
       },
     };
     const host = new PluginHost(ALL_PLUGINS, { ...services, db: slowInsertDb }, { onError: jest.fn() });
