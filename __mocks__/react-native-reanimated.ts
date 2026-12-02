@@ -18,6 +18,8 @@ export const FadeIn = chain();
 export const FadeOut = chain();
 export const SlideInDown = chain();
 export const SlideOutDown = chain();
+export const SlideInUp = chain();
+export const SlideOutUp = chain();
 export const LinearTransition = chain();
 
 export const ReduceMotion = { System: "system", Always: "always", Never: "never" };
@@ -30,6 +32,11 @@ export const useSharedValue = <T,>(initial: T) => ({ value: initial, get: () => 
 export const useAnimatedStyle = (fn: () => object) => fn();
 export const withTiming = <T,>(to: T) => to;
 export const withSpring = <T,>(to: T) => to;
+
+// Gesture Handler 3 asks Reanimated whether a config value is a shared value; none are in tests.
+export const isSharedValue = (_value: unknown) => false;
+// Composed gestures (useExclusiveGestures) merge each gesture's Reanimated handler; JS-thread ones have none.
+export const useComposedEventHandler = (_handlers: unknown[]) => undefined;
 
 export const createAnimatedComponent = <C,>(component: C) => component;
 

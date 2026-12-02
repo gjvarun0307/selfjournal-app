@@ -1,4 +1,5 @@
 import type { CardTint } from "@/core/entry-types/types";
+import type { Tier } from "@/core/rewards/types";
 
 export type ColorTokens = {
   background: string;
@@ -15,6 +16,8 @@ export type ColorTokens = {
   scrim: string;
   /** Soft paper tints for entry cards. Text on them is `text`. */
   tints: Record<CardTint, string>;
+  /** Muted trophy tier colours, for a tier's dot only (text stays `text`/`textMuted` for contrast). */
+  tiers: Record<Tier, string>;
 };
 
 // Warm paper / ink palettes. Deliberately no red "danger" colour.
@@ -38,6 +41,12 @@ const light: ColorTokens = {
     sand: "#EDE3CF",
     mint: "#D6EBE2",
   },
+  tiers: {
+    bronze: "#A87A52",
+    silver: "#8C8C8C",
+    gold: "#B8932E",
+    platinum: "#7A8FA8",
+  },
 };
 
 const dark: ColorTokens = {
@@ -59,6 +68,12 @@ const dark: ColorTokens = {
     lilac: "#38304A",
     sand: "#3B3426",
     mint: "#263C34",
+  },
+  tiers: {
+    bronze: "#D2A47C",
+    silver: "#BDBDBD",
+    gold: "#E2C25E",
+    platinum: "#AEC0D8",
   },
 };
 

@@ -71,7 +71,12 @@ async function setup() {
   const ctx = host.contextFor("recovery");
   let n = 0;
   let t = 1000;
-  const svc = createRecoveryService(ctx, { now: () => (t += 10), randomId: () => `id-${++n}`, today: () => today });
+  // The clock follows `setToday` (archived windows are stored by the day of `archived_at`), a few ms apart per call.
+  const svc = createRecoveryService(ctx, {
+    now: () => Date.now() + (t += 10),
+    randomId: () => `id-${++n}`,
+    today: () => today,
+  });
   // Let the catch-up `activate` started finish before anything else happens.
   await svc.catchUp();
   const events: { type: string; payload: unknown }[] = [];
@@ -327,6 +332,51 @@ describe("RecoveryService", () => {
       expect(await svc.slips(b.id)).toEqual([]);
     });
 
+    it("a slip on the last finished day is processed too: removing it emits cleanDay for that day", async () => {
+      const { svc, events, clear } = await setup();
+      setToday("2026-11-20");
+      const b = await svc.create(input());
+      setToday("2026-12-01");
+      await svc.logSlip(b.id, "2026-11-29");
+      await svc.logSlip(b.id, "2026-11-30");
+      await svc.catchUp();
+      expect((await svc.get(b.id))?.cleanEmittedThrough).toBe("2026-11-30");
+      clear();
+
+      await svc.removeSlip(b.id, "2026-11-30");
+      expect(events).toEqual([
+        { type: "recovery.slipRemoved", payload: { behaviourId: b.id, day: "2026-11-30" } },
+        { type: "recovery.cleanDay", payload: { behaviourId: b.id, day: "2026-11-30" } },
+      ]);
+    });
+
+    it("removing a slip on a day inside a past or current archived window emits no cleanDay", async () => {
+      const { svc, events, clear } = await setup();
+      setToday("2026-11-01");
+      const b = await svc.create(input());
+      setToday("2026-11-10");
+      await svc.setArchived(b.id, true);
+      // While archived: an already processed day.
+      await svc.logSlip(b.id, "2026-11-05");
+      clear();
+      await svc.removeSlip(b.id, "2026-11-05");
+      expect(events).toEqual([{ type: "recovery.slipRemoved", payload: { behaviourId: b.id, day: "2026-11-05" } }]);
+
+      setToday("2026-11-20");
+      await svc.setArchived(b.id, false);
+      expect((await svc.get(b.id))?.cleanEmittedThrough).toBe("2026-11-19");
+      await svc.logSlip(b.id, "2026-11-15");
+      clear();
+      await svc.removeSlip(b.id, "2026-11-15");
+      expect(events).toEqual([{ type: "recovery.slipRemoved", payload: { behaviourId: b.id, day: "2026-11-15" } }]);
+
+      // A processed day before the window still gets its clean day back.
+      await svc.logSlip(b.id, "2026-11-05");
+      clear();
+      await svc.removeSlip(b.id, "2026-11-05");
+      expect(events.map((e) => e.type)).toEqual(["recovery.slipRemoved", "recovery.cleanDay"]);
+    });
+
     it("removing a slip on a day not yet processed, or one that isn't logged, emits no cleanDay", async () => {
       const { svc, events, clear } = await setup();
       const b = await svc.create(input());
@@ -365,7 +415,10 @@ describe("RecoveryService", () => {
       expect(cleanDays()).toEqual([]);
 
       setToday("2026-12-03");
+      // Archiving catches up first: the days owed until then are still emitted.
       await svc.setArchived(b.id, true);
+      expect(cleanDays()).toEqual(["2026-12-01", "2026-12-02"]);
+      clear();
       await svc.catchUp();
       expect(cleanDays()).toEqual([]);
       setToday("2026-12-05");
@@ -391,6 +444,37 @@ describe("RecoveryService", () => {
       await Promise.all([svc.catchUp(), svc.catchUp()]);
       expect(cleanDays()).toEqual(["2026-12-01", "2026-12-03"]);
       expect(of("recovery.cleanDay")[0]).toEqual({ behaviourId: b.id, day: "2026-12-01" });
+    });
+
+    it("archiving emits the days owed since the last catch-up first", async () => {
+      const { svc, cleanDays, clear } = await setup();
+      setToday("2026-11-20");
+      const b = await svc.create(input());
+      setToday("2026-11-25");
+      await svc.catchUp();
+      setToday("2026-12-01");
+      clear();
+      await svc.setArchived(b.id, true);
+      expect(cleanDays()).toEqual(["2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30"]);
+      expect(await svc.get(b.id)).toMatchObject({ archivedAt: expect.any(Number), cleanEmittedThrough: "2026-11-30" });
+    });
+
+    it("a slip logged while a 400-day catch-up is running waits for it, so no clean day follows the slip", async () => {
+      const { services, svc, events, clear } = await setup();
+      setToday("2025-10-27");
+      const b = await svc.create(input({ startedOn: "2025-10-27" }));
+      setToday("2026-12-01");
+      clear();
+      let slip: Promise<unknown> | null = null;
+      // Started from the first clean day, while the catch-up is still emitting.
+      const off = services.bus.on("recovery.cleanDay", () => {
+        slip ??= svc.logSlip(b.id, "2026-11-30");
+      });
+      await svc.catchUp();
+      off();
+      await slip;
+      const onThatDay = events.filter((e) => (e.payload as { day?: DayKey }).day === "2026-11-30").map((e) => e.type);
+      expect(onThatDay).toEqual(["recovery.cleanDay", "recovery.slip"]);
     });
 
     it("emits nothing for a behaviour added today", async () => {

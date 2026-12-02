@@ -36,7 +36,10 @@ export interface RecoveryService {
   get(id: string): Promise<Behaviour | null>;
   create(input: BehaviourInput): Promise<Behaviour>;
   update(id: string, input: BehaviourInput): Promise<Behaviour>;
-  /** Unarchiving skips the archived days: clean-day events resume from today. */
+  /**
+   * Archiving catches up first, so the days owed until now are still emitted. Unarchiving skips the archived
+   * days (kept as a window, so removing a slip inside it never emits them): clean-day events resume from today.
+   */
   setArchived(id: string, archived: boolean): Promise<void>;
   /** Deletes the behaviour and everything Recovery keeps about it. Journal entries stay. */
   remove(id: string): Promise<void>;
@@ -235,8 +238,20 @@ function listenersOf(ctx: PluginContext): Set<() => void> {
   return set;
 }
 
-/** Catch-ups for one context run one after another, so two overlapping ones never emit a day twice. */
+/**
+ * Catch-ups, archiving and slip changes for one context run one after another, so two overlapping catch-ups
+ * never emit a day twice and a slip never lands while a catch-up is emitting from an older list of slips.
+ */
 const catchUpTails = new WeakMap<PluginContext, Promise<unknown>>();
+
+function serial<T>(ctx: PluginContext, task: () => Promise<T>): Promise<T> {
+  const run = (catchUpTails.get(ctx) ?? Promise.resolve()).then(task);
+  catchUpTails.set(
+    ctx,
+    run.catch(() => undefined),
+  );
+  return run;
+}
 
 export function createRecoveryService(
   ctx: PluginContext,
@@ -274,17 +289,25 @@ export function createRecoveryService(
 
   async function runCatchUp(): Promise<void> {
     const day = today();
+    const yesterday = shiftDay(day, -1);
     let wrote = false;
+    const setMarker = async (id: string, through: DayKey) => {
+      await db.run("UPDATE recovery_behaviours SET clean_emitted_through = ? WHERE id = ?", [through, id]);
+      wrote = true;
+    };
     try {
       for (const b of await list()) {
         const owed = cleanDaysToEmit(b, new Set(await slips(b.id)), day);
-        // The marker is written before the batch is emitted: a crash mid-batch loses those days rather than
-        // emitting them twice (consumers award at most once anyway).
+        // The marker means "processed through": it ends at yesterday even when the last days were slips. It is
+        // written before each batch is emitted, so a crash mid-batch loses those days rather than emitting them
+        // twice (consumers award at most once anyway).
         for (let i = 0; i < owed.length; i += CATCH_UP_BATCH) {
           const batch = owed.slice(i, i + CATCH_UP_BATCH);
-          await db.run("UPDATE recovery_behaviours SET clean_emitted_through = ? WHERE id = ?", [batch.at(-1)!, b.id]);
-          wrote = true;
+          await setMarker(b.id, i + CATCH_UP_BATCH >= owed.length ? yesterday : batch.at(-1)!);
           for (const d of batch) await ctx.bus.emit("recovery.cleanDay", { behaviourId: b.id, day: d });
+        }
+        if (owed.length === 0 && (b.cleanEmittedThrough === null || b.cleanEmittedThrough < yesterday)) {
+          await setMarker(b.id, yesterday);
         }
         const emitted = parseSet(await ctx.settings.get(emittedKey(b.id)));
         const due = reachedMilestones(b.startedOn, day).filter((m) => m.day >= b.createdOn && !emitted.has(m.key));
@@ -401,27 +424,41 @@ export function createRecoveryService(
       }
       return after;
     },
-    async setArchived(id, archived) {
-      const b = (await loadOne(db, id)) ?? invalid(`Behaviour "${id}" not found.`);
-      if ((b.archivedAt !== null) === archived) return;
-      const ts = now();
-      if (archived) {
-        await db.run("UPDATE recovery_behaviours SET archived_at = ?, updated_at = ? WHERE id = ?", [ts, ts, id]);
-      } else {
-        await db.run(
-          "UPDATE recovery_behaviours SET archived_at = NULL, clean_emitted_through = ?, updated_at = ? WHERE id = ?",
-          [shiftDay(today(), -1), ts, id],
-        );
-      }
-      notify();
-    },
+    setArchived: (id, archived) =>
+      serial(ctx, async () => {
+        const b = (await loadOne(db, id)) ?? invalid(`Behaviour "${id}" not found.`);
+        if ((b.archivedAt !== null) === archived) return;
+        if (archived) {
+          await runCatchUp();
+          const ts = now();
+          await db.run("UPDATE recovery_behaviours SET archived_at = ?, updated_at = ? WHERE id = ?", [ts, ts, id]);
+        } else {
+          const ts = now();
+          const from = dayKey(new Date(b.archivedAt!));
+          const yesterday = shiftDay(today(), -1);
+          await db.transaction(async (tx) => {
+            if (from <= yesterday) {
+              await tx.run(
+                `INSERT INTO recovery_archived_ranges (behaviour_id, from_day, until_day) VALUES (?, ?, ?)
+                 ON CONFLICT (behaviour_id, from_day) DO UPDATE SET until_day = MAX(until_day, excluded.until_day)`,
+                [id, from, yesterday],
+              );
+            }
+            await tx.run(
+              "UPDATE recovery_behaviours SET archived_at = NULL, clean_emitted_through = ?, updated_at = ? WHERE id = ?",
+              [yesterday, ts, id],
+            );
+          });
+        }
+        notify();
+      }),
     async remove(id) {
       await db.transaction(async (tx) => {
         await tx.run(
           "DELETE FROM recovery_win_rates WHERE win_id IN (SELECT id FROM recovery_wins WHERE behaviour_id = ?)",
           [id],
         );
-        for (const table of ["recovery_wins", "recovery_slips", "recovery_entry_links"]) {
+        for (const table of ["recovery_wins", "recovery_slips", "recovery_entry_links", "recovery_archived_ranges"]) {
           await tx.run(`DELETE FROM ${table} WHERE behaviour_id = ?`, [id]);
         }
         await tx.run("DELETE FROM recovery_behaviours WHERE id = ?", [id]);
@@ -436,60 +473,62 @@ export function createRecoveryService(
         notify();
       }
     },
-    async logSlip(id, day) {
-      checkDay(day, "Day");
-      if (day > today()) invalid("A slip can't be logged for a future day.");
-      let added = false;
-      await db.transaction(async (tx) => {
-        const row = await tx.first<{ started_on: string }>("SELECT started_on FROM recovery_behaviours WHERE id = ?", [
-          id,
-        ]);
-        if (!row) invalid(`Behaviour "${id}" not found.`);
-        if (day < row.started_on) invalid("A slip can't be logged before the start date.");
-        const { changes } = await tx.run(
-          "INSERT OR IGNORE INTO recovery_slips (behaviour_id, day, created_at) VALUES (?, ?, ?)",
-          [id, day, now()],
-        );
-        added = changes > 0;
-      });
-      if (added) {
+    logSlip: (id, day) =>
+      serial(ctx, async () => {
+        checkDay(day, "Day");
+        if (day > today()) invalid("A slip can't be logged for a future day.");
+        let added = false;
+        await db.transaction(async (tx) => {
+          const row = await tx.first<{ started_on: string }>(
+            "SELECT started_on FROM recovery_behaviours WHERE id = ?",
+            [id],
+          );
+          if (!row) invalid(`Behaviour "${id}" not found.`);
+          if (day < row.started_on) invalid("A slip can't be logged before the start date.");
+          const { changes } = await tx.run(
+            "INSERT OR IGNORE INTO recovery_slips (behaviour_id, day, created_at) VALUES (?, ?, ?)",
+            [id, day, now()],
+          );
+          added = changes > 0;
+        });
+        if (added) {
+          notify();
+          await ctx.bus.emit("recovery.slip", { behaviourId: id, day });
+        }
+        return { added };
+      }),
+    removeSlip: (id, day) =>
+      serial(ctx, async () => {
+        let removed = false;
+        let owed = false;
+        await db.transaction(async (tx) => {
+          const row = await tx.first<BehaviourRow>("SELECT * FROM recovery_behaviours WHERE id = ?", [id]);
+          const { changes } = await tx.run("DELETE FROM recovery_slips WHERE behaviour_id = ? AND day = ?", [id, day]);
+          removed = changes > 0;
+          // A day catch-up already passed over is owed its clean-day event now. Days before the behaviour was
+          // added, or before its start date, are never clean-day events, and neither is an archived day.
+          const through = row?.clean_emitted_through ?? null;
+          const processed =
+            row !== null && through !== null && day >= row.created_on && day >= row.started_on && day <= through;
+          if (!processed || row.archived_at !== null) return;
+          const archived = await tx.first(
+            "SELECT 1 FROM recovery_archived_ranges WHERE behaviour_id = ? AND from_day <= ? AND until_day >= ?",
+            [id, day, day],
+          );
+          owed = archived === null;
+        });
+        if (!removed) return;
         notify();
-        await ctx.bus.emit("recovery.slip", { behaviourId: id, day });
-      }
-      return { added };
-    },
-    async removeSlip(id, day) {
-      let removed = false;
-      let processed = false;
-      await db.transaction(async (tx) => {
-        const row = await tx.first<BehaviourRow>("SELECT * FROM recovery_behaviours WHERE id = ?", [id]);
-        const { changes } = await tx.run("DELETE FROM recovery_slips WHERE behaviour_id = ? AND day = ?", [id, day]);
-        removed = changes > 0;
-        // A day catch-up already passed over is owed its clean-day event now. Days before the behaviour was
-        // added, or before its start date, are never clean-day events.
-        const through = row?.clean_emitted_through ?? null;
-        processed =
-          row !== null && through !== null && day >= row.created_on && day >= row.started_on && day <= through;
-      });
-      if (!removed) return;
-      notify();
-      await ctx.bus.emit("recovery.slipRemoved", { behaviourId: id, day });
-      if (processed) await ctx.bus.emit("recovery.cleanDay", { behaviourId: id, day });
-    },
+        await ctx.bus.emit("recovery.slipRemoved", { behaviourId: id, day });
+        if (owed) await ctx.bus.emit("recovery.cleanDay", { behaviourId: id, day });
+      }),
     slips,
     async totals(b) {
       const slipDays = new Set(await slips(b.id));
       const day = today();
       return b.wins.map((w) => ({ winId: w.id, total: winTotal(w, b.startedOn, slipDays, day) }));
     },
-    catchUp() {
-      const run = (catchUpTails.get(ctx) ?? Promise.resolve()).then(runCatchUp);
-      catchUpTails.set(
-        ctx,
-        run.catch(() => undefined),
-      );
-      return run;
-    },
+    catchUp: () => serial(ctx, runCatchUp),
     async markOpened(day) {
       checkDay(day, "Day");
       await ctx.settings.set(OPENED_DAY, day);

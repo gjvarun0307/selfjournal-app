@@ -41,7 +41,11 @@ const scheduled: Map<string, Date> = jest.requireMock("@/core/notifications/noti
 const notifier = jest.mocked(expoNotifier);
 const recoveryIds = () => [...scheduled.keys()].filter((id) => id.startsWith("recovery."));
 
-let listener: ((s: AppStateStatus) => void) | null = null;
+// Every plugin's AppState listener (Recovery's and Gamification's), so firing reaches Recovery's.
+let listeners: ((s: AppStateStatus) => void)[] = [];
+const fire = (s: AppStateStatus) => {
+  for (const l of listeners) l(s);
+};
 const remove = jest.fn();
 
 beforeEach(() => {
@@ -54,12 +58,12 @@ beforeEach(() => {
       "clearInterval", "setTimeout", "clearTimeout",
     ],
   });
-  listener = null;
+  listeners = [];
   remove.mockClear();
   scheduled.clear();
   jest.clearAllMocks();
   jest.spyOn(AppState, "addEventListener").mockImplementation((_t, l) => {
-    listener = l as (s: AppStateStatus) => void;
+    listeners.push(l as (s: AppStateStatus) => void);
     return { remove } as unknown as ReturnType<typeof AppState.addEventListener>;
   });
 });
@@ -90,9 +94,9 @@ describe("recovery plugin activate", () => {
     const catchUp = jest.spyOn(svc, "catchUp");
     jest.setSystemTime(new Date(2026, 11, 3, 9, 0));
 
-    listener?.("background");
+    fire("background");
     expect(catchUp).not.toHaveBeenCalled();
-    listener?.("active");
+    fire("active");
     expect(catchUp).toHaveBeenCalledTimes(1);
     await catchUp.mock.results[0].value;
     expect(days).toEqual(["2026-12-01", "2026-12-02"]);
@@ -100,7 +104,7 @@ describe("recovery plugin activate", () => {
 
   it("removes the AppState listener when Recovery is turned off", async () => {
     const { host } = await setup();
-    expect(listener).not.toBeNull();
+    expect(listeners.length).toBeGreaterThan(0);
     await host.setEnabled("recovery", false);
     expect(remove).toHaveBeenCalledTimes(1);
   });
@@ -109,9 +113,9 @@ describe("recovery plugin activate", () => {
     const { svc } = await setup();
     const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
     jest.spyOn(svc, "catchUp").mockRejectedValueOnce(new Error("disk"));
-    listener?.("active");
+    fire("active");
     await new Promise((r) => setImmediate(r));
-    expect(warn).toHaveBeenCalledWith(expect.any(String), expect.any(Error));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("[Recovery]"), expect.any(Error));
   });
 });
 

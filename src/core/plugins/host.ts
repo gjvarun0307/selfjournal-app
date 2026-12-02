@@ -1,9 +1,12 @@
 import { validateEntryTypes } from "@/core/entry-types/validate";
 import type { EntryTypeDefinition } from "@/core/entry-types/types";
+import type { ComponentType } from "react";
+import { validateRewards } from "@/core/rewards/validate";
+import type { RewardSource } from "@/core/rewards/types";
 import { CORE_MIGRATIONS } from "@/core/db/core-migrations";
 import { runMigrations } from "@/core/db/migrations";
 import { scopedSettings } from "@/core/settings/app-settings";
-import type { CoreServices, PluginContext, PluginDefinition } from "./types";
+import type { CoreServices, PluginContext, PluginDefinition, PluginDirectory } from "./types";
 
 export interface PluginHostOptions {
   onError?: (err: unknown, pluginId: string) => void;
@@ -17,6 +20,8 @@ export class PluginHost {
   private contexts = new Map<string, PluginContext>();
   private listeners = new Set<() => void>();
   private queue: Promise<unknown> = Promise.resolve();
+  /** Set while `start()` runs; resolves once every enabled plugin has activated. */
+  private started: Promise<void> | null = null;
   private onError: (err: unknown, pluginId: string) => void;
 
   constructor(
@@ -34,11 +39,60 @@ export class PluginHost {
           typeIds.add(t.id);
         }
       }
+      if (d.rewards) validateRewards(d.id, d.rewards);
       this.defs.set(d.id, d);
       this.contexts.set(d.id, this.buildContext(d.id));
     }
     this.onError =
       opts.onError ?? ((err, id) => console.error(`[PluginHost] plugin "${id}" failed to activate`, err));
+  }
+
+  private directory: PluginDirectory = {
+    rewardSources: () => this.rewardSources(),
+    subscribe: (listener) => this.subscribe(listener),
+  };
+
+  private rewardSources(): RewardSource[] {
+    const out: RewardSource[] = [];
+    for (const d of this.defs.values()) {
+      if (!d.rewards) continue;
+      const rewards = d.rewards;
+      out.push({
+        pluginId: d.id,
+        pluginName: d.name,
+        enabled: this.enabled.has(d.id),
+        rewards,
+        measure: () => rewards.measure(this.contextFor(d.id)),
+      });
+    }
+    return out;
+  }
+
+  /**
+   * The given plugins (in plugin order). UI passes `useEnabledPlugins()`'s value: the React Compiler
+   * memoizes calls on `host` (a stable object), so the result must depend on the hook's return value.
+   */
+  private selected(ids: readonly string[]): string[] {
+    const want = new Set(ids);
+    return [...this.defs.keys()].filter((id) => want.has(id));
+  }
+
+  /** Me screen sections of the given (enabled) plugins, by `order` then plugin order. */
+  meSections(ids: readonly string[]): { pluginId: string; order: number; component: ComponentType }[] {
+    return this.selected(ids)
+      .flatMap((id) => {
+        const m = this.defs.get(id)!.meSection;
+        return m ? [{ pluginId: id, order: m.order, component: m.component }] : [];
+      })
+      .sort((x, y) => x.order - y.order);
+  }
+
+  /** Overlays of the given (enabled) plugins, in plugin order. */
+  overlays(ids: readonly string[]): { pluginId: string; component: ComponentType }[] {
+    return this.selected(ids).flatMap((id) => {
+      const o = this.defs.get(id)!.overlay;
+      return o ? [{ pluginId: id, component: o }] : [];
+    });
   }
 
   /** The context a plugin receives. Same object on every call for an id. */
@@ -54,6 +108,7 @@ export class PluginHost {
       pluginId: id,
       db,
       media,
+      plugins: this.directory,
       settings: scopedSettings(settings, `plugin.${id}.`),
       bus: {
         on: (type, handler) => {
@@ -68,6 +123,8 @@ export class PluginHost {
           };
         },
         emit: async (type, payload) => {
+          // At boot a plugin's async start-up work can emit before later plugins have subscribed: hold it.
+          if (this.started) await this.started;
           if (!this.enabled.has(id)) return;
           await bus.emit(type, payload);
         },
@@ -87,6 +144,28 @@ export class PluginHost {
   }
 
   private async doStart(): Promise<void> {
+    let release!: () => void;
+    this.started = new Promise((resolve) => (release = resolve));
+    try {
+      await this.activateAll();
+    } finally {
+      this.started = null;
+      release();
+    }
+    this.notify("start");
+  }
+
+  private notify(id: string): void {
+    for (const l of [...this.listeners]) {
+      try {
+        l();
+      } catch (err) {
+        this.onError(err, id);
+      }
+    }
+  }
+
+  private async activateAll(): Promise<void> {
     await runMigrations(this.services.db, CORE_MIGRATIONS);
     for (const d of this.defs.values()) {
       if (d.migrations?.length) await runMigrations(this.services.db, d.migrations);
@@ -114,9 +193,9 @@ export class PluginHost {
     return [...this.defs.values()];
   }
 
-  /** Entry types of enabled plugins, in plugin order. */
-  entryTypes(): EntryTypeDefinition[] {
-    return this.enabledIds().flatMap((id) => this.defs.get(id)!.entryTypes ?? []);
+  /** Entry types of the given (enabled) plugins, in plugin order. UI passes `useEnabledPlugins()`'s value. */
+  entryTypes(ids: readonly string[]): EntryTypeDefinition[] {
+    return this.selected(ids).flatMap((id) => this.defs.get(id)!.entryTypes ?? []);
   }
 
   /** Looks up a type across all plugins, enabled or not. */
@@ -158,13 +237,7 @@ export class PluginHost {
       this.enabled.delete(id);
       this.deactivate(id);
     }
-    for (const l of [...this.listeners]) {
-      try {
-        l();
-      } catch (err) {
-        this.onError(err, id);
-      }
-    }
+    this.notify(id);
   }
 
   private activate(id: string): void {

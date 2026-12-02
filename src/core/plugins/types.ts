@@ -6,6 +6,8 @@ import type { AppSettings } from "@/core/settings/app-settings";
 import type { EntryTypeDefinition } from "@/core/entry-types/types";
 import type { MediaStore } from "@/core/media/types";
 import type { ReminderSetting } from "@/core/notifications/reminder-setting";
+import type { ComponentType } from "react";
+import type { RewardSource, RewardsContribution } from "@/core/rewards/types";
 import type { TabRoute } from "./tab-routes";
 
 /** Event bus as a plugin sees it: the host owns the subscriptions and drops them when the plugin is turned off. */
@@ -22,6 +24,14 @@ export interface CoreServices {
   media: MediaStore;
 }
 
+/** Read-only view of every plugin, for plugins (Gamification) that need to see the others' contributions. */
+export interface PluginDirectory {
+  /** Every plugin with `rewards`, in plugin order, with `enabled`. */
+  rewardSources(): RewardSource[];
+  /** Called once start has activated every enabled plugin, and after any plugin is turned on or off. */
+  subscribe(listener: () => void): () => void;
+}
+
 export interface PluginContext {
   pluginId: string;
   db: Db;
@@ -30,6 +40,7 @@ export interface PluginContext {
   settings: AppSettings;
   /** Shared encrypted photo store. Commit imported ids inside your own transaction. */
   media: MediaStore;
+  plugins: PluginDirectory;
 }
 
 export interface PluginTab {
@@ -58,6 +69,12 @@ export interface PluginDefinition {
   /** Entry types this plugin contributes. Ids must be `<pluginId>.<name>`. */
   entryTypes?: EntryTypeDefinition[];
   reminder?: ReminderContribution;
+  /** XP rules and achievements. Ids must be `<pluginId>.<name>`. */
+  rewards?: RewardsContribution;
+  /** A section on the Me screen while the plugin is on; sorted by `order`. */
+  meSection?: { order: number; component: ComponentType };
+  /** Rendered above the app (inside the lock gate) while the plugin is on. */
+  overlay?: ComponentType;
   /** Subscribe via `ctx.bus.on` (dropped automatically on disable). A returned cleanup is only for other resources. */
   activate?(ctx: PluginContext): (() => void) | void;
 }

@@ -43,7 +43,7 @@ export function winTotal(win: Win, startedOn: DayKey, slips: ReadonlySet<DayKey>
 
 /**
  * The days a clean-day event is still owed for: from when the behaviour was added (never before its start
- * date, and after the last day already emitted) through yesterday, leaving out slips. Ascending.
+ * date, and after the last day already processed) through yesterday, leaving out slips. Ascending.
  */
 export function cleanDaysToEmit(b: Behaviour, slips: ReadonlySet<DayKey>, today: DayKey): DayKey[] {
   const candidates = [b.createdOn, b.startedOn];
