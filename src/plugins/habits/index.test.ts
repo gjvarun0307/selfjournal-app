@@ -88,7 +88,7 @@ describe("habits plugin reminders", () => {
   it("plans reminders on enable and on every change", async () => {
     const { svc } = await setup();
     expect(habitIds()).toEqual([]);
-    const h = await svc.create(input());
+    await svc.create(input());
     await remindersSettled();
     expect(habitIds()).toHaveLength(28);
     expect(habitIds()).toContain(`habits.2026-11-13.2100`);

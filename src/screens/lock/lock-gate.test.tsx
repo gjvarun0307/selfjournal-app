@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import * as LocalAuthentication from "expo-local-authentication";
 import * as ScreenCapture from "expo-screen-capture";
+import { useEffect } from "react";
 import { AppState, Text, type AppStateStatus } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -28,7 +29,10 @@ const mockedCapture = jest.mocked(ScreenCapture);
 /** The app under the gate. Keeps the latest `useAppLock()` value so tests can call it like a screen would. */
 let appLock: AppLock | null = null;
 function App() {
-  appLock = useAppLock();
+  const lock = useAppLock();
+  useEffect(() => {
+    appLock = lock;
+  });
   return <Text>app content</Text>;
 }
 
