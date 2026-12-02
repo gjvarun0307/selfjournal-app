@@ -240,6 +240,55 @@ describe("check", () => {
     expect(group.earned).toBe(1);
   });
 
+  it("a turned-off plugin with nothing earned has no group", async () => {
+    const { host, svc } = await setup();
+    await host.setEnabled("f", false);
+    await gamificationSettled();
+    expect((await svc.trophyCase()).map((g) => g.pluginId)).not.toContain("f");
+  });
+
+  it("the first check runs once start has enabled plugins listed after Gamification", async () => {
+    const services = createTestServices();
+    const host = new PluginHost(
+      [gamificationPlugin, fakePlugin("f", "Fake", async () => ({ count: 1 }))],
+      services,
+      { onError: jest.fn() },
+    );
+    await host.start();
+    await gamificationSettled();
+    const keys = await services.db.all<{ key: string }>("SELECT key FROM gamification_awards");
+    expect(keys.map((r) => r.key)).toContain("unlock:f.one");
+  });
+
+  it("a burst of awards shares one check", async () => {
+    const { host, measureF, rows } = await setup();
+    measureF.mockClear();
+    const f = host.contextFor("f");
+    await Promise.all(["a", "b", "c", "d", "e"].map((id) => f.bus.emit("test.clean", { id, day: "2026-12-01" })));
+    await gamificationSettled();
+    expect((await rows()).filter((r) => r.kind === "xp")).toHaveLength(5);
+    expect(measureF).toHaveBeenCalledTimes(1);
+  });
+
+  it("an award made while a check is running gets a check of its own", async () => {
+    const { host, svc, measureF, setCounts, rows } = await setup();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    measureF.mockClear();
+    measureF.mockImplementationOnce(async () => {
+      await gate;
+      return { count: 0 };
+    });
+    void svc.check();
+    while (measureF.mock.calls.length === 0) await new Promise((r) => setTimeout(r, 1));
+    setCounts({ count: 1 });
+    await host.contextFor("f").bus.emit("test.clean", { id: "a", day: "2026-12-01" });
+    release();
+    await gamificationSettled();
+    expect(measureF).toHaveBeenCalledTimes(2);
+    expect((await rows()).map((r) => r.key)).toContain("unlock:f.one");
+  });
+
   it("keeps an unlock whose achievement no longer exists, under its stored title", async () => {
     const { services, svc } = await setup();
     await services.db.run(

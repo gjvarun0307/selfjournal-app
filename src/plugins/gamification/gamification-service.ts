@@ -312,14 +312,16 @@ export function createGamificationService(
       const declared = new Set([plat.id, ...defs.map((d) => d.id)]);
       const orphans = [...earned.values()].filter((u) => !declared.has(u.achievementId)).map(orphanRow);
       all.push(...orphans);
-      if (all.length === 0) continue;
+      const earnedCount = all.filter((t) => t.unlocked).length;
+      // A turned-off plugin shows only what was earned, so with nothing earned it has no group.
+      if (all.length === 0 || (!s.enabled && earnedCount === 0)) continue;
       const shown = all.filter((t) => t.unlocked || (s.enabled && !t.hidden));
       groups.push({
         pluginId: s.pluginId,
         pluginName: s.pluginName,
         enabled: s.enabled,
         trophies: shown,
-        earned: all.filter((t) => t.unlocked).length,
+        earned: earnedCount,
         total: all.length,
         hiddenLocked: s.enabled ? all.filter((t) => t.hidden && !t.unlocked).length : 0,
       });
@@ -338,28 +340,40 @@ export function createGamificationService(
     return groups;
   }
 
+  // Checks queued and not started yet, by plugin ids ("*" = all). A check that hasn't started will still see
+  // every award and change before it, so a burst of awards (a catch-up of many clean days) shares one check.
+  const pendingChecks = new Map<string, Promise<void>>();
+
+  function queueCheck(pluginIds?: string[]): Promise<void> {
+    const key = pluginIds ? [...pluginIds].sort().join(",") : "*";
+    const pending = pendingChecks.get(key) ?? pendingChecks.get("*");
+    if (pending) return pending;
+    const run = enqueue(async () => {
+      pendingChecks.delete(key);
+      try {
+        await runCheck(pluginIds);
+      } catch (e) {
+        console.warn("[Gamification] couldn't check", e);
+      }
+    });
+    pendingChecks.set(key, run);
+    return run;
+  }
+
   return {
-    award: (rule, pluginId, payload) =>
-      enqueue(async () => {
+    award: (rule, pluginId, payload) => {
+      let checked: Promise<void> = Promise.resolve();
+      return enqueue(async () => {
         try {
           await runAward(rule, pluginId, payload);
         } catch (e) {
           console.warn(`[Gamification] couldn't award ${rule.id}`, e);
         }
-        try {
-          await runCheck([pluginId]);
-        } catch (e) {
-          console.warn(`[Gamification] couldn't check ${pluginId}`, e);
-        }
-      }),
-    check: (pluginIds) =>
-      enqueue(async () => {
-        try {
-          await runCheck(pluginIds);
-        } catch (e) {
-          console.warn("[Gamification] couldn't check", e);
-        }
-      }),
+        // Queued from inside the award, so any check it joins runs after this award (never before it).
+        checked = queueCheck([pluginId]);
+      }).then(() => checked);
+    },
+    check: (pluginIds) => queueCheck(pluginIds),
     async summary() {
       const xp = await totalXp(db);
       return { xp, ...levelFor(xp) };

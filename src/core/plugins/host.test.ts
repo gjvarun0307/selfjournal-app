@@ -118,6 +118,18 @@ describe("PluginHost", () => {
     expect(l).toHaveBeenCalledTimes(1);
   });
 
+  it("notifies subscribers once start has activated every enabled plugin", async () => {
+    const { ctx } = setup();
+    const seen: string[][] = [];
+    const a: PluginDefinition = {
+      ...plain("a"),
+      activate: (c) => c.plugins.subscribe(() => seen.push(host.enabledIds())),
+    };
+    const host = new PluginHost([a, plain("b")], ctx);
+    await host.start();
+    expect(seen).toEqual([["a", "b"]]);
+  });
+
   it("throws on unknown id in setEnabled", async () => {
     const { ctx } = setup();
     const host = new PluginHost([plain("a")], ctx);

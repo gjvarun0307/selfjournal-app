@@ -152,6 +152,17 @@ export class PluginHost {
       this.started = null;
       release();
     }
+    this.notify("start");
+  }
+
+  private notify(id: string): void {
+    for (const l of [...this.listeners]) {
+      try {
+        l();
+      } catch (err) {
+        this.onError(err, id);
+      }
+    }
   }
 
   private async activateAll(): Promise<void> {
@@ -226,13 +237,7 @@ export class PluginHost {
       this.enabled.delete(id);
       this.deactivate(id);
     }
-    for (const l of [...this.listeners]) {
-      try {
-        l();
-      } catch (err) {
-        this.onError(err, id);
-      }
-    }
+    this.notify(id);
   }
 
   private activate(id: string): void {
