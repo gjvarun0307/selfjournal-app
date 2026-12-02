@@ -1,5 +1,6 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, type Theme as NavTheme } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { AppProvider } from "@/core/app-provider";
 import { useNotificationRoutes } from "@/core/notifications/use-notification-routes";
@@ -23,15 +24,18 @@ export default function RootLayout() {
     },
   };
 
+  // Gesture Handler needs one root view above every GestureDetector (the unlock banner's swipe).
   return (
-    <ThemeProvider value={navTheme}>
-      <StatusBar style={scheme === "dark" ? "light" : "dark"} />
-      <AppProvider>
-        <LockGate onPinReset={() => router.push("/settings/app-lock")}>
-          <RootStack />
-        </LockGate>
-      </AppProvider>
-    </ThemeProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <ThemeProvider value={navTheme}>
+        <StatusBar style={scheme === "dark" ? "light" : "dark"} />
+        <AppProvider>
+          <LockGate onPinReset={() => router.push("/settings/app-lock")}>
+            <RootStack />
+          </LockGate>
+        </AppProvider>
+      </ThemeProvider>
+    </GestureHandlerRootView>
   );
 }
 

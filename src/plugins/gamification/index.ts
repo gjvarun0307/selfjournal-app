@@ -6,6 +6,7 @@ import type { Tier } from "@/core/rewards/types";
 
 import { getGamificationService } from "./gamification-service";
 import { GamificationMeSection } from "./screens/me-section";
+import { UnlockBanner } from "./screens/unlock-banner";
 
 declare module "@/core/events/types" {
   interface AppEvents {
@@ -22,6 +23,7 @@ export const gamificationPlugin: PluginDefinition = {
   description: "XP, levels and trophies for what you already do. It only ever goes up.",
   icon: "trophy",
   meSection: { order: 10, component: GamificationMeSection },
+  overlay: UnlockBanner,
   migrations: [
     {
       id: "gamification:001",
