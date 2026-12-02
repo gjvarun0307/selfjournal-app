@@ -15,6 +15,7 @@ import { useJournal } from "../use-journal";
 import { useToday } from "@/core/days/use-today";
 import { FieldInput } from "./field-input";
 import { InlineConfirm } from "@/core/ui/inline-confirm";
+import { KeyboardForm } from "@/core/ui/keyboard-form";
 import { MAX_PHOTOS, PhotoEditor } from "./photo-editor";
 
 /** New mode takes the public `/journal/edit` params (see `@/core/entry-links`). */
@@ -312,7 +313,7 @@ function EditorForm({ draft, isNew }: { draft: Draft; isNew: boolean }) {
   const saveDisabled = normalized.empty || saving || importing || picking;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
+    <KeyboardForm>
       <ScrollView
         style={{ flex: 1 }}
         keyboardShouldPersistTaps="handled"
@@ -402,6 +403,6 @@ function EditorForm({ draft, isNew }: { draft: Draft; isNew: boolean }) {
           </>
         )}
       </View>
-    </View>
+    </KeyboardForm>
   );
 }

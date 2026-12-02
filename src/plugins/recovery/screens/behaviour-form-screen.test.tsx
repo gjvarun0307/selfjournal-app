@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { Modal, StyleSheet } from "react-native";
 
@@ -429,6 +429,16 @@ describe("BehaviourFormScreen: leaving without saving", () => {
     await attemptLeave();
     expect(screen.getByText(LEAVE_MESSAGE)).toBeTruthy();
     expect(modals()).toEqual([]);
+  });
+});
+
+describe("BehaviourFormScreen: keyboard", () => {
+  it("the fields and the Save bar sit inside the keyboard-avoiding form", async () => {
+    const { form } = await setup();
+    await fromScratch(form);
+    const root = screen.getByTestId("keyboard-form");
+    expect(within(root).getByLabelText("Name")).toBeTruthy();
+    expect(within(root).getByText("Save")).toBeTruthy();
   });
 });
 

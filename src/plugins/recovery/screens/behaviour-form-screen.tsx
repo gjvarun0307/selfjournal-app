@@ -14,6 +14,7 @@ import type { Notifier } from "@/core/notifications/types";
 import { dayFromDialog, localNoon, utcMidnight } from "@/core/ui/date-dialog";
 import { EmojiSheet } from "@/core/ui/emoji-sheet";
 import { InlineConfirm } from "@/core/ui/inline-confirm";
+import { KeyboardForm } from "@/core/ui/keyboard-form";
 import { PillButton } from "@/core/ui/pill-button";
 import { sheetBehindProps } from "@/core/ui/sheet";
 import { useAppLock } from "@/screens/lock";
@@ -242,7 +243,7 @@ function BehaviourForm({
   const nameMissing = checked && values.name.trim() === "";
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
+    <KeyboardForm>
       <ScrollView
         style={{ flex: 1 }}
         {...sheetBehindProps(emojiOpen)}
@@ -407,6 +408,6 @@ function BehaviourForm({
         }}
         onClose={() => setEmojiOpen(false)}
       />
-    </View>
+    </KeyboardForm>
   );
 }
