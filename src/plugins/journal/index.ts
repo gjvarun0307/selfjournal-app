@@ -5,12 +5,15 @@ import type { EntryLink } from "@/core/entry-links";
 import { journalEntryTypes } from "./entry-types";
 import { expoNotifier } from "@/core/notifications/notifier";
 import { relabelEntryLinks } from "./journal-service";
+import { journalRewards } from "./rewards";
 import { DEFAULT_REMINDER, REMINDER_ID, syncReminder } from "./reminder";
 
 declare module "@/core/events/types" {
   interface AppEvents {
     "journal.entryCreated": { entryId: string; typeId: string; day: DayKey; links: EntryLink[] };
     "journal.entryDeleted": { entryId: string; day: DayKey; links: EntryLink[] };
+    /** An entry's fields or photos changed and the change has committed. */
+    "journal.entryUpdated": { entryId: string; day: DayKey };
   }
 }
 
@@ -21,6 +24,7 @@ export const journalPlugin: PluginDefinition = {
   icon: "book",
   tab: { route: "index", title: "Journal", icon: "book", order: 10 },
   entryTypes: journalEntryTypes,
+  rewards: journalRewards,
   reminder: {
     title: "Journal",
     note: "A gentle nudge to check in each day",
