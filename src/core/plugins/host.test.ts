@@ -118,6 +118,18 @@ describe("PluginHost", () => {
     expect(l).toHaveBeenCalledTimes(1);
   });
 
+  it("notifies subscribers once start has activated every enabled plugin", async () => {
+    const { ctx } = setup();
+    const seen: string[][] = [];
+    const a: PluginDefinition = {
+      ...plain("a"),
+      activate: (c) => c.plugins.subscribe(() => seen.push(host.enabledIds())),
+    };
+    const host = new PluginHost([a, plain("b")], ctx);
+    await host.start();
+    expect(seen).toEqual([["a", "b"]]);
+  });
+
   it("throws on unknown id in setEnabled", async () => {
     const { ctx } = setup();
     const host = new PluginHost([plain("a")], ctx);
@@ -217,6 +229,36 @@ describe("PluginHost", () => {
     expect(activate).toHaveBeenCalledTimes(1);
     expect(cleanup).toHaveBeenCalledTimes(1);
   });
+  it("events emitted during start reach plugins activated later", async () => {
+    const { ctx } = setup();
+    const received = jest.fn();
+    const a: PluginDefinition = {
+      ...plain("a"),
+      activate(c) {
+        void (async () => {
+          await c.db.run("UPDATE plugin_state SET enabled = 1 WHERE id = ?", ["a"]);
+          await c.bus.emit("test.ping", { n: 1 });
+        })();
+      },
+    };
+    const b: PluginDefinition = { ...plain("b"), activate: (c) => c.bus.on("test.ping", received) };
+    // A fresh DB: first launch, so the host awaits a plugin_state insert between the two activations.
+    const host = new PluginHost([a, b], ctx);
+    await host.start();
+    await new Promise((r) => setImmediate(r));
+    expect(received).toHaveBeenCalledWith({ n: 1 });
+  });
+
+  it("emits after start are delivered at once", async () => {
+    const { ctx, bus } = setup();
+    const host = new PluginHost([plain("a")], ctx);
+    await host.start();
+    const h = jest.fn();
+    bus.on("test.ping", h);
+    await host.contextFor("a").bus.emit("test.ping", { n: 2 });
+    expect(h).toHaveBeenCalledWith({ n: 2 });
+  });
+
   describe("entry types", () => {
     const et = (id: string) => ({
       id,
@@ -238,15 +280,108 @@ describe("PluginHost", () => {
       const host = new PluginHost([withTypes("a", ["x"]), withTypes("b", ["y"])], ctx);
       await host.start();
       await host.setEnabled("b", false);
-      expect(host.entryTypes().map((t) => t.id)).toEqual(["a.x"]);
+      expect(host.entryTypes(host.enabledIds()).map((t) => t.id)).toEqual(["a.x"]);
       expect(host.entryType("b.y")?.id).toBe("b.y");
       expect(host.entryType("nope.z")).toBeUndefined();
+    });
+
+    it("entryTypes(ids) follows the ids it is given, in plugin order", async () => {
+      const { ctx } = setup();
+      const host = new PluginHost([withTypes("a", ["x"]), withTypes("b", ["y"])], ctx);
+      await host.start();
+      await host.setEnabled("b", false);
+      // The UI passes useEnabledPlugins()'s value, so the result depends on it (React Compiler memoizes on inputs).
+      expect(host.entryTypes(["b", "a"]).map((t) => t.id)).toEqual(["a.x", "b.y"]);
+      expect(host.entryTypes(["b"]).map((t) => t.id)).toEqual(["b.y"]);
+      expect(host.entryTypes(["nope"])).toEqual([]);
     });
 
     it("throws when two plugins share a type id", () => {
       const { ctx } = setup();
       const dup = { ...withTypes("b", []), entryTypes: [et("a.x")] };
       expect(() => new PluginHost([withTypes("a", ["x"]), dup], ctx)).toThrow();
+    });
+  });
+
+  describe("rewards and contributions", () => {
+    const rewards = (name: string) => ({
+      xp: [],
+      achievements: [],
+      measure: async () => ({ [name]: 1 }),
+    });
+
+    it("rewardSources lists plugins with rewards and follows setEnabled", async () => {
+      const { ctx } = setup();
+      const host = new PluginHost([{ ...plain("a"), rewards: rewards("a") }, plain("b"), { ...plain("c"), rewards: rewards("c") }], ctx);
+      await host.start();
+      const dir = host.contextFor("b").plugins;
+      expect(dir.rewardSources().map((s) => [s.pluginId, s.pluginName, s.enabled])).toEqual([["a", "a", true], ["c", "c", true]]);
+      await host.setEnabled("c", false);
+      expect(dir.rewardSources().map((s) => s.enabled)).toEqual([true, false]);
+    });
+
+    it("source measure() runs with that plugin's own context", async () => {
+      const { ctx } = setup();
+      let seen = "";
+      const r = { xp: [], achievements: [], measure: async (c: { pluginId: string }) => { seen = c.pluginId; return {}; } };
+      const host = new PluginHost([{ ...plain("a"), rewards: r }], ctx);
+      await host.start();
+      await host.contextFor("a").plugins.rewardSources()[0].measure();
+      expect(seen).toBe("a");
+    });
+
+    it("plugins.subscribe fires after setEnabled and can unsubscribe", async () => {
+      const { ctx } = setup();
+      const host = new PluginHost([plain("a")], ctx);
+      await host.start();
+      const fn = jest.fn();
+      const off = host.contextFor("a").plugins.subscribe(fn);
+      await host.setEnabled("a", false);
+      expect(fn).toHaveBeenCalledTimes(1);
+      off();
+      await host.setEnabled("a", true);
+      expect(fn).toHaveBeenCalledTimes(1);
+    });
+
+    it("meSections and overlays list enabled plugins only, sorted by order", async () => {
+      const { ctx } = setup();
+      const A = () => null, B = () => null, C = () => null, D = () => null;
+      const host = new PluginHost([
+        { ...plain("a"), meSection: { order: 20, component: A }, overlay: A },
+        { ...plain("b"), meSection: { order: 10, component: B } },
+        { ...plain("c"), meSection: { order: 20, component: C }, overlay: C },
+        { ...plain("d"), meSection: { order: 5, component: D }, overlay: D },
+      ], ctx);
+      await host.start();
+      await host.setEnabled("d", false);
+      const ids = host.enabledIds();
+      expect(host.meSections(ids)).toEqual([
+        { pluginId: "b", order: 10, component: B },
+        { pluginId: "a", order: 20, component: A },
+        { pluginId: "c", order: 20, component: C },
+      ]);
+      expect(host.overlays(ids)).toEqual([{ pluginId: "a", component: A }, { pluginId: "c", component: C }]);
+    });
+
+    it("meSections(ids) and overlays(ids) follow the ids they are given, not the host's state", async () => {
+      const { ctx } = setup();
+      const A = () => null, D = () => null;
+      const host = new PluginHost([
+        { ...plain("a"), meSection: { order: 20, component: A }, overlay: A },
+        { ...plain("d"), meSection: { order: 5, component: D }, overlay: D },
+      ], ctx);
+      await host.start();
+      await host.setEnabled("d", false);
+      expect(host.meSections(["a", "d"]).map((s) => s.pluginId)).toEqual(["d", "a"]);
+      expect(host.overlays(["d", "a"]).map((o) => o.pluginId)).toEqual(["a", "d"]);
+      expect(host.meSections([])).toEqual([]);
+      expect(host.overlays(["nope"])).toEqual([]);
+    });
+
+    it("the constructor throws on invalid rewards", () => {
+      const { ctx } = setup();
+      const bad = { xp: [], achievements: [{ id: "b.x", title: "", description: "", icon: "", tier: "bronze" as const, measure: "m", target: 1 }], measure: async () => ({}) };
+      expect(() => new PluginHost([{ ...plain("a"), rewards: bad }], ctx)).toThrow(/a\./);
     });
   });
 });

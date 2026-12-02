@@ -10,9 +10,9 @@ SelfJournal is local-only and plugin-based. Features live in plugins under `src/
 2. Add it to `ALL_PLUGINS` in `src/plugins/index.ts`.
 3. Put its tables in `migrations` with ids `<id>:NNN` (e.g. `notes:001`). Migrations always run, even when the plugin is turned off; turning a plugin off keeps its data. Never edit an applied migration.
 4. Declare events by augmenting `AppEvents` with `declare module "@/core/events/types"`.
-5. `activate(ctx)` receives `ctx = { pluginId, db, bus, settings, media }`. `ctx.settings` is private to the plugin (keys are stored under `plugin.<id>.`). Subscribe with `ctx.bus.on(...)`: the host drops every subscription automatically when the plugin is turned off, and a plugin that is off cannot subscribe or emit. A returned cleanup is only for other resources (timers, listeners); you don't need one for bus subscriptions.
+5. `activate(ctx)` receives `ctx = { pluginId, db, bus, settings, media, plugins }` (`plugins` is a read-only directory of the others' reward sources; `plugins.subscribe` calls back once start has activated every enabled plugin and after any plugin is turned on or off). `ctx.settings` is private to the plugin (keys are stored under `plugin.<id>.`). Subscribe with `ctx.bus.on(...)`: the host drops every subscription automatically when the plugin is turned off, and a plugin that is off cannot subscribe or emit. A returned cleanup is only for other resources (timers, listeners); you don't need one for bus subscriptions.
 6. Never import another plugin. Talk to other plugins only through `EventBus`.
-7. Inside `db.transaction(async tx => …)` use only `tx`, never the outer `db`. Never emit or await events inside `db.transaction`; emit after it commits (another plugin's handler using `ctx.db` would deadlock).
+7. Inside `db.transaction(async tx => …)` use only `tx`, never the outer `db`. Never emit or await events inside `db.transaction`; emit after it commits (another plugin's handler using `ctx.db` would deadlock). `emit` awaits every handler: a handler must never await work queued behind the emitter (Recovery's serialized chain, Gamification's queue); enqueue it and return.
 8. Colours, spacing, radii and fonts come from `src/theme/tokens.ts`. Add colocated `*.test.ts(x)` tests.
 
 ## Contributing entry types
@@ -24,6 +24,19 @@ A plugin can add journal entry types with `PluginDefinition.entryTypes`; Journal
 - `templateId` is the canvas template id (used by the future Canvas view); pick a stable short string.
 - Entries of a type still list, open and delete if your plugin is later turned off.
 - `startRoute` (optional): when the user picks your type in Journal's type picker, Journal pushes `{ pathname: startRoute, params: { day, typeId } }` instead of its editor. Use it when your plugin must ask something first (Habits' `habits.win` opens `/habits/win`, a picker of today's done habits; both Recovery types open `/recovery/pick`, which reads `typeId` to know which editor to hand off to), then hand off to the editor with `newEntryHref`. A route that serves one type can ignore `typeId`.
+
+## Contributing rewards
+A plugin can add XP and achievements with `PluginDefinition.rewards` (`RewardsContribution`, `src/core/rewards/types.ts`); Gamification lists them through `ctx.plugins.rewardSources()` without importing your plugin. The host validates them like entry types.
+- `xp`: `xpRule({ id, event, xp, key, day?, dailyCap?, pastDays? })`. `id` is `<pluginId>.<name>`; `xp` a positive integer. `key(payload)` must be unique per action within the rule (`${habitId}:${day}`): the award is stored once per key, so a re-sent event pays nothing new. `day(payload)` is the day the action belongs to (default: today). `pastDays: 7` pays only if that day is today or one of the 6 before. `dailyCap` limits awards of the rule per `day`.
+- `achievements`: `{ id, title, description, icon (one emoji), tier (bronze | silver | gold), hidden?, measure, target }`. `id` is `<pluginId>.<name>`, never `<pluginId>.platinum` (the host adds platinum itself). Unlocked when the best value of `measure` reaches `target` (a positive integer). No achievements that need another plugin's data.
+- `measure(ctx)` returns `{ [measureName]: number }`. Read only your own tables. Values are best-so-far: a lower number later never takes anything back. `recheckOn` lists the events after which Gamification re-runs `measure`.
+- `platinum: { title, description, icon }` (optional) names the plugin's platinum trophy, earned with all its non-hidden achievements.
+- Things only ever go up: never delete or lower anything in response to an untick, slip or deletion.
+
+## Me sections and overlays
+- `meSection: { order, component }` puts a section on the Me screen while the plugin is on (sorted by `order`, then plugin order). `component` takes no props; read what it needs from the app hooks.
+- `overlay: Component` renders once above the app, inside the lock gate, while the plugin is on (Gamification's celebration banner). Use it for transient UI; no `Modal`.
+- The host only lists them: `host.meSections(ids)` and `host.overlays(ids)`, called with `useEnabledPlugins()`'s value (the React Compiler memoizes on that value, so the list follows a plugin's switch).
 
 ## Entry links and the `/journal/edit` contract
 `src/core/entry-links.ts` is the only way another plugin starts a journal entry. Never build `/journal/edit` params by hand.

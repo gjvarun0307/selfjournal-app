@@ -7,15 +7,16 @@ import type { PluginDefinition } from "@/core/plugins/types";
 import { recoveryEntryTypes } from "./entry-types";
 import { getRecoveryService } from "./recovery-service";
 import { cancelRecoveryReminders, RECOVERY_REMINDER_DEFAULTS, syncRecoveryReminders } from "./reminders";
+import { recoveryRewards } from "./rewards";
 
 declare module "@/core/events/types" {
   interface AppEvents {
     "recovery.created": { behaviourId: string };
-    /** Once per finished day without a slip, from the day the behaviour was added. Never while archived. */
+    /** Once per finished day without a slip, from the day the behaviour was added. Never for an archived day. */
     "recovery.cleanDay": { behaviourId: string; day: DayKey };
     /** A slip was logged, on any day. Consumers must never take XP or stats away. */
     "recovery.slip": { behaviourId: string; day: DayKey };
-    /** A slip was removed. If that day was already processed, `recovery.cleanDay` follows for it. */
+    /** A slip was removed. If that day was already processed (and not archived), `recovery.cleanDay` follows. */
     "recovery.slipRemoved": { behaviourId: string; day: DayKey };
     /** A milestone was reached (once each; none from before the behaviour was added). */
     "recovery.milestone": { behaviourId: string; days: number };
@@ -29,6 +30,7 @@ export const recoveryPlugin: PluginDefinition = {
   icon: "leaf",
   tab: { route: "recovery", title: "Recovery", icon: "leaf", order: 30 },
   entryTypes: recoveryEntryTypes,
+  rewards: recoveryRewards,
   reminder: {
     title: "Recovery",
     note: "A gentle nudge on days you haven't looked in",
@@ -83,6 +85,12 @@ CREATE INDEX recovery_entry_links_behaviour ON recovery_entry_links (behaviour_i
       // The entry's type, so "From your journal" can name it. Rows indexed before this have none.
       id: "recovery:002",
       up: "ALTER TABLE recovery_entry_links ADD COLUMN type_id TEXT;",
+    },
+    {
+      // Days a behaviour spent archived, so a slip removed inside one never brings back a clean day.
+      id: "recovery:003",
+      up: `CREATE TABLE recovery_archived_ranges (behaviour_id TEXT NOT NULL, from_day TEXT NOT NULL,
+  until_day TEXT NOT NULL, PRIMARY KEY (behaviour_id, from_day));`,
     },
   ],
 };

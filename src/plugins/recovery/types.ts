@@ -35,7 +35,7 @@ export interface Behaviour {
   history: History;
   /** The day it was added in the app. Milestones and clean days before it are history. */
   createdOn: DayKey;
-  /** The last day a clean-day event was emitted for, or null when none yet. */
+  /** The last day catch-up has processed (clean or a slip), or null when none yet. Yesterday after a catch-up. */
   cleanEmittedThrough: DayKey | null;
   archivedAt: number | null;
   position: number;
