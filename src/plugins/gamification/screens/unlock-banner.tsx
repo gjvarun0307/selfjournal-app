@@ -32,7 +32,14 @@ export function bannerText(b: Banner): string {
   return `⭐ ${b.text}`;
 }
 
-const routeOf = (b: Banner) => (b.kind === "level" ? "/me" : "/gamification/trophies");
+/**
+ * A level-up opens Me: `dismissTo` unwinds the root stack to the tabs screen that is always at its base and selects
+ * Me (on device, `navigate` from a pushed screen stacked a second tabs screen). Trophies open the trophy case.
+ */
+function openBanner(b: Banner): void {
+  if (b.kind === "level") router.dismissTo("/me");
+  else router.navigate("/gamification/trophies");
+}
 
 type Queued = { id: number; banner: Banner };
 let nextId = 0;
@@ -111,8 +118,7 @@ export function UnlockBanner() {
           hint={current.banner.kind === "level" ? "Opens Me" : "Opens the trophy case"}
           onOpen={() => {
             dismiss(current.id);
-            // navigate, not push: it unwinds to an existing Me tab or trophy case instead of stacking another.
-            router.navigate(routeOf(current.banner));
+            openBanner(current.banner);
           }}
           onDismiss={() => dismiss(current.id)}
         />
