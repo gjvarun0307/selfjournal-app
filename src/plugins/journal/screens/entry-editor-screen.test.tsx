@@ -406,7 +406,7 @@ describe("TypePickerScreen", () => {
     });
   });
 
-  it("a type with a startRoute starts at that route with the day", async () => {
+  it("a type with a startRoute starts at that route with the day and the type", async () => {
     const fixture: PluginDefinition = {
       id: "fixture",
       name: "Fixture",
@@ -429,7 +429,10 @@ describe("TypePickerScreen", () => {
     const { wrap } = await setup([fixture]);
     await render(wrap(<TypePickerScreen day="2026-11-10" />));
     await fireEvent.press(await screen.findByLabelText("Starts elsewhere"));
-    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: "/habits/win", params: { day: "2026-11-10" } });
+    expect(mockRouter.push).toHaveBeenCalledWith({
+      pathname: "/habits/win",
+      params: { day: "2026-11-10", typeId: "fixture.start" },
+    });
   });
 
   it("omits habits.win when Habits is off", async () => {
