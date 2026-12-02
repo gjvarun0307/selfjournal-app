@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Haptics from "expo-haptics";
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { AppState, Pressable, ScrollView, Text, View } from "react-native";
 
 import { useEnabledPlugins, usePluginContext } from "@/core/app-provider";
@@ -180,8 +180,7 @@ export function HabitsTabScreen({ started, onStartedShown }: { started?: string;
 
   // The starting prompt: each new habit's id is asked about once, even if the param lingers a render.
   const askedAbout = useRef(new Set<string>());
-  const shownRef = useRef(onStartedShown);
-  shownRef.current = onStartedShown;
+  const startedShown = useEffectEvent(() => onStartedShown?.());
   const [starting, setStarting] = useState<StartingMoment | null>(null);
   // Only unmounting cancels the load: the route clears `started` right away, and that must not.
   const mounted = useRef(true);
@@ -194,7 +193,7 @@ export function HabitsTabScreen({ started, onStartedShown }: { started?: string;
   useEffect(() => {
     if (!started || askedAbout.current.has(started)) return;
     askedAbout.current.add(started);
-    shownRef.current?.();
+    startedShown();
     if (!journalOn) return;
     (async () => {
       const h = await habits.get(started);

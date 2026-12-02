@@ -1,5 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import type { DayKey } from "@/core/days/days";
@@ -34,13 +34,12 @@ export function TickSheet({
   onWrite: (m: TickMoment) => void;
 }) {
   const { colors, space, radius, font } = useTheme();
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
+  const close = useEffectEvent(onClose);
   const quiet = moment !== null && moment.question === null;
 
   useEffect(() => {
     if (!moment || moment.question !== null) return;
-    const t = setTimeout(() => closeRef.current(), AUTO_CLOSE_MS);
+    const t = setTimeout(() => close(), AUTO_CLOSE_MS);
     return () => clearTimeout(t);
   }, [moment]);
 
