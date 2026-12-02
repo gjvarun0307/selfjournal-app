@@ -14,6 +14,7 @@ export const recoveryEntryTypes: EntryTypeDefinition[] = [
     titleField: "about",
     card: { variant: "note", tint: "sand" },
     templateId: "note",
+    startRoute: "/recovery/pick",
   },
   {
     id: "recovery.slip",
@@ -27,5 +28,6 @@ export const recoveryEntryTypes: EntryTypeDefinition[] = [
     photos: false,
     card: { variant: "note", tint: "lilac" },
     templateId: "slip",
+    startRoute: "/recovery/pick",
   },
 ];
