@@ -10,9 +10,9 @@ SelfJournal is local-only and plugin-based. Features live in plugins under `src/
 2. Add it to `ALL_PLUGINS` in `src/plugins/index.ts`.
 3. Put its tables in `migrations` with ids `<id>:NNN` (e.g. `notes:001`). Migrations always run, even when the plugin is turned off; turning a plugin off keeps its data. Never edit an applied migration.
 4. Declare events by augmenting `AppEvents` with `declare module "@/core/events/types"`.
-5. `activate(ctx)` receives `ctx = { pluginId, db, bus, settings, media }`. `ctx.settings` is private to the plugin (keys are stored under `plugin.<id>.`). Subscribe with `ctx.bus.on(...)`: the host drops every subscription automatically when the plugin is turned off, and a plugin that is off cannot subscribe or emit. A returned cleanup is only for other resources (timers, listeners); you don't need one for bus subscriptions.
+5. `activate(ctx)` receives `ctx = { pluginId, db, bus, settings, media, plugins }` (`plugins` is a read-only directory of the others' reward sources). `ctx.settings` is private to the plugin (keys are stored under `plugin.<id>.`). Subscribe with `ctx.bus.on(...)`: the host drops every subscription automatically when the plugin is turned off, and a plugin that is off cannot subscribe or emit. A returned cleanup is only for other resources (timers, listeners); you don't need one for bus subscriptions.
 6. Never import another plugin. Talk to other plugins only through `EventBus`.
-7. Inside `db.transaction(async tx => …)` use only `tx`, never the outer `db`. Never emit or await events inside `db.transaction`; emit after it commits (another plugin's handler using `ctx.db` would deadlock).
+7. Inside `db.transaction(async tx => …)` use only `tx`, never the outer `db`. Never emit or await events inside `db.transaction`; emit after it commits (another plugin's handler using `ctx.db` would deadlock). `emit` awaits every handler: a handler must never await work queued behind the emitter (Recovery's serialized chain, Gamification's queue); enqueue it and return.
 8. Colours, spacing, radii and fonts come from `src/theme/tokens.ts`. Add colocated `*.test.ts(x)` tests.
 
 ## Contributing entry types

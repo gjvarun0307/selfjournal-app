@@ -9,6 +9,7 @@ import { GamificationMeSection } from "./screens/me-section";
 import { UnlockBanner } from "./screens/unlock-banner";
 
 declare module "@/core/events/types" {
+  // Emitted (and awaited) from inside Gamification's queue: a handler must never await gamificationSettled() or queued work.
   interface AppEvents {
     /** After the unlock commits. `day` is the day it happened. */
     "gamification.unlocked": { achievementId: string; pluginId: string; tier: Tier; day: DayKey };
