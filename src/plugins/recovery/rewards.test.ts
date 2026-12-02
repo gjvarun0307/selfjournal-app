@@ -7,7 +7,7 @@ import { createTestServices } from "@/core/test-services";
 import { ALL_PLUGINS } from "@/plugins";
 import { gamificationSettled } from "@/plugins/gamification/gamification-service";
 
-import { createRecoveryService, getRecoveryService } from "./recovery-service";
+import { createRecoveryService } from "./recovery-service";
 import { measureRecovery, recoveryRewards } from "./rewards";
 import type { BehaviourInput } from "./types";
 
@@ -87,7 +87,7 @@ describe("recoveryRewards", () => {
   });
 
   it("a behaviour starting after today counts for nothing yet", async () => {
-    const { ctx, svc } = await setup();
+    const { ctx } = await setup();
     const ts = Date.now();
     await ctx.db.run(
       `INSERT INTO recovery_behaviours (id, name, emoji, started_on, history_always, position, created_on, created_at, updated_at)

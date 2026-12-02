@@ -2,7 +2,6 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import type { ReactNode } from "react";
 
 import { AppProvider, type AppServices } from "@/core/app-provider";
-import type { DayKey } from "@/core/days/days";
 import { PluginHost } from "@/core/plugins/host";
 import { createTestServices } from "@/core/test-services";
 import { ALL_PLUGINS } from "@/plugins";
