@@ -154,13 +154,20 @@ describe("recoveryRewards", () => {
     jest.setSystemTime(new Date(2026, 11, 1, 12, 0));
     await svc.catchUp();
     await gamificationSettled();
-    const count = async () =>
-      (await services.db.first<{ n: number }>("SELECT COUNT(*) AS n FROM gamification_awards WHERE rule_id = 'recovery.clean'"))!.n;
-    const before = await count();
-    expect(before).toBeGreaterThan(0);
+    const key = `xp:recovery.clean:${b.id}:2026-11-25`;
+    const rows = async (where = "rule_id = 'recovery.clean'", params: string[] = []) =>
+      (await services.db.first<{ n: number }>(`SELECT COUNT(*) AS n FROM gamification_awards WHERE ${where}`, params))!.n;
+    expect(await rows("key = ?", [key])).toBe(1);
+    const before = await rows();
+    const resent: string[] = [];
+    services.bus.on("recovery.cleanDay", ({ behaviourId, day }) => {
+      resent.push(`${behaviourId}:${day}`);
+    });
     await svc.logSlip(b.id, "2026-11-25");
     await svc.removeSlip(b.id, "2026-11-25");
+    expect(resent).toContain(`${b.id}:2026-11-25`);
     await gamificationSettled();
-    expect(await count()).toBe(before);
+    expect(await rows("key = ?", [key])).toBe(1);
+    expect(await rows()).toBe(before);
   });
 });
