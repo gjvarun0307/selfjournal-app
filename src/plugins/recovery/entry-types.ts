@@ -19,7 +19,7 @@ export const recoveryEntryTypes: EntryTypeDefinition[] = [
   {
     id: "recovery.slip",
     name: "Slip reflection",
-    description: "Only if it helps. You can leave any of it blank.",
+    description: "Only if it helps. Write as much or as little as you like.",
     icon: "leaf",
     fields: [
       { key: "happened", label: "What happened", kind: "longText" },
