@@ -92,6 +92,11 @@ From the final review (not fixed):
 - **F5:** once, the behaviour form showed about 2 s after resume with no PIN or cover. It fits the 30 s grace period. Re-run once with more than 35 s between Home and relaunch to rule out a lock regression.
 - **F6:** the boot "⭐ Level 3" banner after a collapsed one wasn't seen (dump timing). The many-then-level sequence is unit-tested.
 
+From the fix-wave re-review (verdict clean; its minors m1–m3 fixed in `f92aa5a`), still to check on a device:
+- A fast flick within about 0.5 s of a banner appearing: no route pushed, and the banner leaves well before 4 s. This proves the flick dismisses, not just that it doesn't open.
+- TalkBack double-tap on a banner opens it (`accessibilityActions` "activate" on a plain View).
+- A level-banner tap over a form with unsaved changes shows the discard confirm (`dismissTo` pops the form, and `usePreventRemove` should catch it).
+
 From the task reviews (kept deferred by the final triage):
 - T1-m2 (boot gate and emit-in-transaction note), m3 (rename `catchUpTails`), m4 (UI waits behind catch-up), m5 (tests: same-day unarchive, remove deletes ranges), m6 (a clean day lost when a slip is removed while archived; 10 XP, nothing taken away), m7 (archive windows from before `recovery:003` are unknown).
 - T2-m1 (no test for a throwing directory subscriber), m2 (`validateRewards` doesn't check `dailyCap`/`pastDays` are positive integers), m3 (`enabled: false` before start untested).
