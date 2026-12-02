@@ -1,6 +1,6 @@
 # Gamification plugin: design (Plan 5)
 
-*Date: 2026-12-02 · Status: draft for approval (approach, banner style, platinum and past-day XP decided by the user 2026-12-02)*
+*Date: 2026-12-02 · Status: approved by the user 2026-12-02 (approach, banner style, platinum and past-day XP decided by the user)*
 *Parent spec: `docs/superpowers/specs/2026-11-11-selfjournal-app-design.md` §9 (Gamification), §4 (plugins), §5 (navigation, the Me tab). Builds on Plan 4: `docs/superpowers/plans/2026-12-01-plan-04-outcome.md` ("Must do at the start of Plan 5") and Plan 3's M-7 (`docs/superpowers/plans/2026-11-13-plan-03-outcome.md`).*
 
 Everything below was said or confirmed by the user, in the parent spec or in this brainstorm, unless marked **[Claude's call]**.
