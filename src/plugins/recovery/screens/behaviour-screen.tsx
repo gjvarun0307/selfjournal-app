@@ -4,7 +4,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 
-import { useEnabledPlugins } from "@/core/app-provider";
+import { useEnabledPlugins, useHost } from "@/core/app-provider";
 import type { DayKey } from "@/core/days/days";
 import { shortDate } from "@/core/days/format";
 import { useToday } from "@/core/days/use-today";
@@ -59,6 +59,7 @@ export function BehaviourScreen({ id }: { id: string }) {
   const recovery = useRecovery();
   const version = useRecoveryVersion();
   const journalOn = useEnabledPlugins().includes("journal");
+  const host = useHost();
   const today = useToday();
   const bottomInset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
 
@@ -131,6 +132,9 @@ export function BehaviourScreen({ id }: { id: string }) {
   const history = historyLine(b.history);
   const totalOf = new Map(data.totals.map((t) => [t.winId, t.total]));
   const target = space.xxl + space.lg; // 48 dp
+
+  /** The type's display name from any plugin's registered types; null when unknown. */
+  const typeName = (typeId: string | null) => (typeId ? (host.entryType(typeId)?.name ?? null) : null);
 
   const heading = (text: string) => (
     <Text accessibilityRole="header" style={{ color: colors.text, fontSize: font.body, fontWeight: "600" }}>
@@ -217,7 +221,7 @@ export function BehaviourScreen({ id }: { id: string }) {
                 key={l.entryId}
                 testID={`linked-entry-${l.entryId}`}
                 accessibilityRole="button"
-                accessibilityLabel={`Journal entry, ${shortDate(l.day, today)}`}
+                accessibilityLabel={`${typeName(l.typeId) ?? "Journal entry"}, ${shortDate(l.day, today)}`}
                 onPress={() => router.push({ pathname: "/journal/[id]", params: { id: l.entryId } })}
                 style={({ pressed }) => ({
                   flexDirection: "row",
@@ -231,7 +235,14 @@ export function BehaviourScreen({ id }: { id: string }) {
                 })}
               >
                 <Ionicons name="document-text-outline" size={font.body} color={colors.textMuted} />
-                <Text style={{ flex: 1, color: colors.text, fontSize: font.body }}>{shortDate(l.day, today)}</Text>
+                <Text style={{ color: colors.text, fontSize: font.body }}>{shortDate(l.day, today)}</Text>
+                <View style={{ flex: 1 }}>
+                  {typeName(l.typeId) ? (
+                    <Text numberOfLines={1} style={{ color: colors.textMuted, fontSize: font.small }}>
+                      {typeName(l.typeId)}
+                    </Text>
+                  ) : null}
+                </View>
                 <Ionicons name="chevron-forward" size={space.lg + space.xs} color={colors.textMuted} />
               </Pressable>
             ))}

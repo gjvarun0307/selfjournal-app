@@ -465,13 +465,24 @@ describe("RecoveryService", () => {
       await services.bus.emit("journal.entryCreated", { entryId: "e-2", typeId: "recovery.slip", day: today, links: [link(b.id)] });
       await services.bus.emit("journal.entryCreated", { entryId: "e-3", typeId: "recovery.note", day: "2026-11-25", links: [link(b.id)] });
       expect(await svc.linkedEntries(b.id)).toEqual([
-        { entryId: "e-2", day: today, createdAt: expect.any(Number) },
-        { entryId: "e-3", day: "2026-11-25", createdAt: expect.any(Number) },
-        { entryId: "e-1", day: "2026-11-20", createdAt: expect.any(Number) },
+        { entryId: "e-2", typeId: "recovery.slip", day: today, createdAt: expect.any(Number) },
+        { entryId: "e-3", typeId: "recovery.note", day: "2026-11-25", createdAt: expect.any(Number) },
+        { entryId: "e-1", typeId: "recovery.note", day: "2026-11-20", createdAt: expect.any(Number) },
       ]);
 
       await services.bus.emit("journal.entryDeleted", { entryId: "e-2", day: today, links: [link(b.id)] });
       expect((await svc.linkedEntries(b.id)).map((e) => e.entryId)).toEqual(["e-3", "e-1"]);
+    });
+
+    it("stores the entry's type, or null when none is given", async () => {
+      const { services, svc } = await setup();
+      const b = await svc.create(input());
+      await services.bus.emit("journal.entryCreated", { entryId: "e-1", typeId: "habits.win", day: today, links: [link(b.id)] });
+      await svc.indexLink({ entryId: "e-2", day: "2026-11-20", links: [link(b.id)] });
+      expect((await svc.linkedEntries(b.id)).map((e) => [e.entryId, e.typeId])).toEqual([
+        ["e-1", "habits.win"],
+        ["e-2", null],
+      ]);
     });
 
     it("stores only the first link to an existing behaviour and ignores other plugins' links", async () => {

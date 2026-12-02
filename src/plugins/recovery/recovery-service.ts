@@ -20,6 +20,8 @@ export class RecoveryInvalidError extends Error {
 
 export interface LinkedEntry {
   entryId: string;
+  /** The journal entry's type, or null for an entry indexed before types were kept. */
+  typeId: string | null;
   day: DayKey;
   createdAt: number;
 }
@@ -51,8 +53,8 @@ export interface RecoveryService {
   markMilestoneShown(id: string, key: string): Promise<void>;
   /** Newest first. */
   linkedEntries(id: string): Promise<LinkedEntry[]>;
-  /** Stores the first link to an existing behaviour. */
-  indexLink(e: { entryId: string; day: DayKey; links: EntryLink[] }): Promise<void>;
+  /** Stores the first link to an existing behaviour, with the entry's type when given. */
+  indexLink(e: { entryId: string; typeId?: string; day: DayKey; links: EntryLink[] }): Promise<void>;
   dropLink(entryId: string): Promise<void>;
   subscribe(listener: () => void): () => void;
 }
@@ -504,20 +506,21 @@ export function createRecoveryService(
       notify();
     },
     async linkedEntries(id) {
-      const rows = await db.all<{ entry_id: string; day: string; created_at: number }>(
-        `SELECT entry_id, day, created_at FROM recovery_entry_links
+      const rows = await db.all<{ entry_id: string; type_id: string | null; day: string; created_at: number }>(
+        `SELECT entry_id, type_id, day, created_at FROM recovery_entry_links
          WHERE behaviour_id = ? ORDER BY day DESC, created_at DESC, rowid DESC`,
         [id],
       );
-      return rows.map((r) => ({ entryId: r.entry_id, day: r.day, createdAt: r.created_at }));
+      return rows.map((r) => ({ entryId: r.entry_id, typeId: r.type_id, day: r.day, createdAt: r.created_at }));
     },
     async indexLink(e) {
       for (const l of e.links) {
         if (l.pluginId !== "recovery") continue;
         if (!(await db.first("SELECT 1 FROM recovery_behaviours WHERE id = ?", [l.refId]))) continue;
         const { changes } = await db.run(
-          "INSERT OR IGNORE INTO recovery_entry_links (entry_id, behaviour_id, day, created_at) VALUES (?, ?, ?, ?)",
-          [e.entryId, l.refId, e.day, now()],
+          `INSERT OR IGNORE INTO recovery_entry_links (entry_id, behaviour_id, type_id, day, created_at)
+           VALUES (?, ?, ?, ?, ?)`,
+          [e.entryId, l.refId, e.typeId ?? null, e.day, now()],
         );
         if (changes > 0) notify();
         return;

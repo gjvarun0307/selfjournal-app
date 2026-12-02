@@ -60,5 +60,10 @@ CREATE TABLE recovery_entry_links (entry_id TEXT PRIMARY KEY, behaviour_id TEXT 
   created_at INTEGER NOT NULL);
 CREATE INDEX recovery_entry_links_behaviour ON recovery_entry_links (behaviour_id, day);`,
     },
+    {
+      // The entry's type, so "From your journal" can name it. Rows indexed before this have none.
+      id: "recovery:002",
+      up: "ALTER TABLE recovery_entry_links ADD COLUMN type_id TEXT;",
+    },
   ],
 };

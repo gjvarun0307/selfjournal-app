@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 
 import { AppProvider, type AppServices } from "@/core/app-provider";
@@ -165,10 +165,29 @@ describe("BehaviourScreen", () => {
     expect(await screen.findByText("From your journal")).toBeTruthy();
     const rows = screen.getAllByTestId(/^linked-entry-/);
     expect(rows.map((r) => r.props.testID)).toEqual(["linked-entry-e-new", "linked-entry-e-old"]);
-    expect(screen.getByText("Nov 25")).toBeTruthy();
+    expect(within(rows[0]).getByText("Nov 25")).toBeTruthy();
+    expect(within(rows[0]).getByText("Slip reflection")).toBeTruthy();
+    expect(within(rows[1]).getByText("Nov 10")).toBeTruthy();
+    expect(within(rows[1]).getByText("Recovery note")).toBeTruthy();
 
     await fireEvent.press(rows[0]);
     expect(mockRouter.push).toHaveBeenCalledWith({ pathname: "/journal/[id]", params: { id: "e-new" } });
+  });
+
+  it("a linked entry with no type, or an unknown one, shows just its date", async () => {
+    const { svc, core, view } = await setup();
+    const b = await svc.create(alcohol());
+    const link = { pluginId: "recovery", refId: b.id, label: b.name, emoji: b.emoji };
+    await svc.indexLink({ entryId: "e-untyped", day: "2026-11-10", links: [link] });
+    await core.bus.emit("journal.entryCreated", { entryId: "e-gone", typeId: "gone.type", day: "2026-11-12", links: [link] });
+    await view(b.id);
+
+    for (const [id, date] of [["e-untyped", "Nov 10"], ["e-gone", "Nov 12"]]) {
+      const row = await screen.findByTestId(`linked-entry-${id}`);
+      // Only the date: icons render as empty text nodes in tests.
+      const texts = within(row).getAllByText(/./).map((t) => t.props.children).filter((c) => typeof c === "string" && c !== "");
+      expect(texts).toEqual([date]);
+    }
   });
 
   it("Write a recovery note opens the editor linked to the behaviour, returning here", async () => {
