@@ -91,9 +91,9 @@ describe("habits plugin reminders", () => {
     const h = await svc.create(input());
     await remindersSettled();
     expect(habitIds()).toHaveLength(28);
-    expect(habitIds()).toContain(`habits.${h.id}.2026-11-13.2100`);
+    expect(habitIds()).toContain(`habits.2026-11-13.2100`);
     expect(notifier.scheduleManyAt).toHaveBeenLastCalledWith(
-      expect.arrayContaining([{ id: `habits.${h.id}.2026-11-13.2100`, at: new Date(2026, 10, 13, 21, 0) }]),
+      expect.arrayContaining([{ id: `habits.2026-11-13.2100`, at: new Date(2026, 10, 13, 21, 0) }]),
       { title: "SelfJournal", body: "A gentle nudge from SelfJournal.", data: { url: "/habits" } },
     );
   });
@@ -106,12 +106,12 @@ describe("habits plugin reminders", () => {
     await svc.check(h.id, "2026-11-13");
     await remindersSettled();
     // Only today's reminder changes: nothing else is cancelled or scheduled again.
-    expect(notifier.cancel.mock.calls).toEqual([[`habits.${h.id}.2026-11-13.2100`]]);
+    expect(notifier.cancel.mock.calls).toEqual([[`habits.2026-11-13.2100`]]);
     expect(notifier.cancelByPrefix).not.toHaveBeenCalled();
     expect(notifier.scheduleManyAt).not.toHaveBeenCalled();
     expect(habitIds()).toHaveLength(27);
-    expect(habitIds()).not.toContain(`habits.${h.id}.2026-11-13.2100`);
-    expect(habitIds()).toContain(`habits.${h.id}.2026-11-14.2100`);
+    expect(habitIds()).not.toContain(`habits.2026-11-13.2100`);
+    expect(habitIds()).toContain(`habits.2026-11-14.2100`);
   });
 
   it("disabling cancels habits.* only; re-enabling plans again", async () => {
@@ -128,7 +128,7 @@ describe("habits plugin reminders", () => {
 
     // While off, a change made by the shared service doesn't plan anything.
     notifier.scheduleManyAt.mockClear();
-    await svc.create(input({ name: "Walk" }));
+    await svc.create(input({ name: "Walk", reminderTimes: ["20:00"] }));
     await remindersSettled();
     expect(notifier.scheduleManyAt).not.toHaveBeenCalled();
 
@@ -148,7 +148,7 @@ describe("habits plugin reminders", () => {
         scheduled.set(id, at);
       }
     });
-    await svc.create(input({ name: "Walk" }));
+    await svc.create(input({ name: "Walk", reminderTimes: ["20:00"] }));
     await new Promise((r) => setImmediate(r));
     await host.setEnabled("habits", false);
     await remindersSettled();

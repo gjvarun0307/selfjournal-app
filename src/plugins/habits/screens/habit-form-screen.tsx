@@ -5,22 +5,25 @@ import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } 
 import { AppState, Linking, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 
-import { useEnabledPlugins } from "@/core/app-provider";
+import { useEnabledPlugins, usePluginContext } from "@/core/app-provider";
 import { dayLabel, type DayKey } from "@/core/days/days";
 import { useToday } from "@/core/days/use-today";
 import type { CardTint } from "@/core/entry-types/types";
 import { expoNotifier } from "@/core/notifications/notifier";
 import type { Notifier, PermissionState } from "@/core/notifications/types";
+import { dayFromDialog, localNoon, utcMidnight } from "@/core/ui/date-dialog";
+import { EmojiSheet } from "@/core/ui/emoji-sheet";
 import { InlineConfirm } from "@/core/ui/inline-confirm";
+import { KeyboardForm } from "@/core/ui/keyboard-form";
+import { PillButton } from "@/core/ui/pill-button";
+import { sheetBehindProps } from "@/core/ui/sheet";
 import { useAppLock } from "@/screens/lock";
 import { useTheme } from "@/theme/use-theme";
 
 import { rowMeta } from "../schedule";
-import type { Starter } from "../starters";
+import { STARTER_EMOJI, type Starter } from "../starters";
 import type { Frequency, Habit, HabitInput, TimeOfDay, Weekday } from "../types";
 import { useHabits } from "../use-habits";
-import { dayFromDialog, localNoon, utcMidnight } from "./date-dialog";
-import { EmojiSheet } from "./emoji-sheet";
 import { HabitAvatar } from "./habit-avatar";
 import { HabitRow } from "./habit-row";
 import { StarterPicker } from "./starter-picker";
@@ -223,6 +226,7 @@ function HabitForm({
   const { colors, space, radius, font } = useTheme();
   const habits = useHabits();
   const navigation = useNavigation();
+  const { settings } = usePluginContext("habits");
   const journalOn = useEnabledPlugins().includes("journal");
   const { locked, withSystemPrompt } = useAppLock();
   const today = useToday();
@@ -447,9 +451,10 @@ function HabitForm({
   const [firstHour, firstMinute] = FIRST_TIME[values.timeOfDay];
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
+    <KeyboardForm>
       <ScrollView
         style={{ flex: 1 }}
+        {...sheetBehindProps(emojiOpen)}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: space.lg, gap: space.xl }}
       >
@@ -752,26 +757,7 @@ function HabitForm({
                 {SAVE_FAILED}
               </Text>
             ) : null}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={editId ? "Save" : "Start this habit"}
-              accessibilityState={{ disabled: saving, busy: saving }}
-              disabled={saving}
-              onPress={save}
-              style={({ pressed }) => ({
-                minHeight: target,
-                alignItems: "center",
-                justifyContent: "center",
-                borderRadius: radius.pill,
-                backgroundColor: colors.accent,
-                opacity: saving ? 0.6 : 1,
-                transform: [{ scale: pressed ? 0.97 : 1 }],
-              })}
-            >
-              <Text style={{ color: colors.accentText, fontSize: font.body, fontWeight: "600" }}>
-                {editId ? "Save" : "Start this habit"}
-              </Text>
-            </Pressable>
+            <PillButton label={editId ? "Save" : "Start this habit"} onPress={save} disabled={saving} />
           </>
         )}
       </View>
@@ -801,12 +787,14 @@ function HabitForm({
       <EmojiSheet
         visible={emojiOpen}
         value={values.emoji}
+        shortcuts={STARTER_EMOJI}
+        settings={settings}
         onDone={(emoji) => {
           set("emoji", emoji);
           setEmojiOpen(false);
         }}
         onClose={() => setEmojiOpen(false)}
       />
-    </View>
+    </KeyboardForm>
   );
 }

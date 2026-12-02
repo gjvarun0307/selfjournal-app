@@ -1,28 +1,33 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 
-import { AppProvider, type AppServices } from "@/core/app-provider";
-import { PluginHost } from "@/core/plugins/host";
+import { CORE_MIGRATIONS } from "@/core/db/core-migrations";
+import { runMigrations } from "@/core/db/migrations";
 import { createTestServices } from "@/core/test-services";
-import { ALL_PLUGINS } from "@/plugins";
+import { scopedSettings } from "@/core/settings/app-settings";
 import { tokens } from "@/theme/tokens";
 
-import { EmojiSheet, NOT_EMOJI_LINE, STARTER_EMOJI } from "./emoji-sheet";
+import { EmojiSheet, NOT_EMOJI_LINE } from "./emoji-sheet";
 
-const RECENT = "plugin.habits.emoji.recent";
+const PREFIX = "plugin.test.";
+const RECENT = `${PREFIX}emoji.recent`;
+const SHORTCUTS = ["🎵", "🎨", "🏃", "🧘", "🌱", "✍️", "🍎", "💧"];
 
 async function setup(value = "✨", recent?: string[]) {
   const core = createTestServices();
-  const host = new PluginHost(ALL_PLUGINS, core, { onError: jest.fn() });
-  await host.start();
+  await runMigrations(core.db, CORE_MIGRATIONS);
   if (recent) await core.settings.set(RECENT, JSON.stringify(recent));
-  const services: AppServices = { host, bus: core.bus, settings: core.settings, media: core.media };
   const onDone = jest.fn();
   const onClose = jest.fn();
   await render(
-    <AppProvider boot={() => Promise.resolve(services)}>
-      <EmojiSheet visible value={value} onDone={onDone} onClose={onClose} />
-    </AppProvider>,
+    <EmojiSheet
+      visible
+      value={value}
+      shortcuts={SHORTCUTS}
+      settings={scopedSettings(core.settings, PREFIX)}
+      onDone={onDone}
+      onClose={onClose}
+    />,
   );
   await screen.findByLabelText("Emoji");
   return { core, onDone, onClose };
@@ -73,9 +78,8 @@ describe("EmojiSheet", () => {
     expect(screen.queryByText(NOT_EMOJI_LINE)).toBeNull();
   });
 
-  it("offers the starter shortcuts", async () => {
+  it("offers the shortcuts it is given", async () => {
     await setup();
-    expect(STARTER_EMOJI).toEqual(["🎵", "🎨", "🏃", "🧘", "🌱", "✍️", "🍎", "💧"]);
     await fireEvent.press(screen.getByLabelText("Use 🌱"));
     expect(preview()).toBe("🌱");
   });
@@ -101,5 +105,14 @@ describe("EmojiSheet", () => {
     await setup("✨", ["🎹"]);
     await fireEvent.press(screen.getByLabelText("Use 🎹"));
     expect(preview()).toBe("🎹");
+  });
+
+  it("reads recents from the settings it is given, and never from an unscoped key", async () => {
+    const { core } = await setup("✨", ["🎹"]);
+    await core.settings.set("emoji.recent", JSON.stringify(["🚀"]));
+    expect(screen.getByLabelText("Use 🎹")).toBeTruthy();
+    expect(screen.queryByLabelText("Use 🚀")).toBeNull();
+    await fireEvent.press(screen.getByLabelText("Use this"));
+    expect(await core.settings.get("emoji.recent")).toBe(JSON.stringify(["🚀"]));
   });
 });

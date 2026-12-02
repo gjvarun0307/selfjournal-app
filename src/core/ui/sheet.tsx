@@ -9,6 +9,14 @@ const EASE_SHEET = Easing.bezier(0.32, 0.72, 0, 1);
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
 /**
+ * Props for the content container behind a sheet: while the sheet is open, screen readers skip
+ * what is behind it (the sheet's panel is a modal view, but sibling content stays reachable on Android).
+ */
+export function sheetBehindProps(open: boolean): { importantForAccessibility: "no-hide-descendants" | "auto" } {
+  return { importantForAccessibility: open ? "no-hide-descendants" : "auto" };
+}
+
+/**
  * A bottom sheet drawn inside the screen's own tree: an absolutely positioned overlay with a dimmed
  * backdrop and a panel that slides up. It is deliberately not an RN `Modal`, so the app-lock overlay
  * always covers it. Tapping the backdrop or Android back closes it. Place it last in a full-size

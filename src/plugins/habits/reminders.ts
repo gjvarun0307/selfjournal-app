@@ -1,4 +1,5 @@
 import { dayKey, shiftDay, type DayKey } from "@/core/days/days";
+import { applyPlan } from "@/core/notifications/apply-plan";
 import type { NotificationContent, Notifier } from "@/core/notifications/types";
 
 import type { HabitsService } from "./habits-service";
@@ -31,9 +32,10 @@ function atTime(day: DayKey, hhmm: string): Date | null {
 }
 
 /**
- * The reminders to have scheduled from `now`: every reminder time of every active habit, over the next
- * `days` days (today included), skipping days it isn't planned or is paused, today once it's done,
- * and times already gone. Sorted by time and capped (Android limits alarms per app).
+ * The reminders to have scheduled from `now`: one per time slot (day and time), over the next `days` days
+ * (today included). A slot is planned when any active habit with that time is planned and unpaused that
+ * day and, for today, not yet done; times already gone are skipped. A reminder never names a habit, so
+ * habits sharing a time share one alarm. Sorted by time and capped (Android limits alarms per app).
  */
 export function planReminders(i: {
   habits: Habit[];
@@ -47,7 +49,7 @@ export function planReminders(i: {
   const cap = i.cap ?? 400;
   const today = dayKey(i.now);
   const nowMs = i.now.getTime();
-  const out: PlannedReminder[] = [];
+  const slots = new Map<string, PlannedReminder>();
   for (const h of i.habits) {
     if (h.archivedAt !== null || h.reminderTimes.length === 0) continue;
     const pauses = i.pauses.get(h.id) ?? [];
@@ -58,12 +60,12 @@ export function planReminders(i: {
       for (const t of h.reminderTimes) {
         const at = atTime(day, t);
         if (!at || at.getTime() <= nowMs) continue;
-        out.push({ id: `${PREFIX}${h.id}.${day}.${t.replace(":", "")}`, at });
+        const id = `${PREFIX}${day}.${t.replace(":", "")}`;
+        if (!slots.has(id)) slots.set(id, { id, at });
       }
     }
   }
-  out.sort((a, b) => a.at.getTime() - b.at.getTime());
-  return out.slice(0, cap);
+  return [...slots.values()].sort((a, b) => a.at.getTime() - b.at.getTime()).slice(0, cap);
 }
 
 /** The parts of the service a sync reads. */
@@ -85,14 +87,7 @@ async function runSync({ svc, n, now: given }: SyncArgs): Promise<void> {
   ]);
   const pauses = new Map(habits.map((h, idx) => [h.id, pauseLists[idx]]));
   const items = planReminders({ habits, doneToday, pauses, now });
-  // Change only what differs. Ids name the habit, day and time, so a planned id that is already scheduled is
-  // already right, and a still-planned reminder is never missing, not even for a moment.
-  const planned = new Set(items.map((r) => r.id));
-  const current = new Set(await n.scheduledIds(PREFIX));
-  // Stale ones go first, which keeps the alarm count under the cap.
-  for (const id of current) if (!planned.has(id)) await n.cancel(id);
-  const missing = items.filter((r) => !current.has(r.id));
-  if (missing.length > 0) await n.scheduleManyAt(missing, HABIT_REMINDER_CONTENT);
+  await applyPlan(n, PREFIX, items, HABIT_REMINDER_CONTENT);
 }
 
 // One queue for syncs and cancels, so a cancel always lands after any sync that started before it.

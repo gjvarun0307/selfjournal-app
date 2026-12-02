@@ -8,7 +8,10 @@ import { useEnabledPlugins, usePluginContext } from "@/core/app-provider";
 import { shiftDay, type DayKey } from "@/core/days/days";
 import { useToday } from "@/core/days/use-today";
 import { newEntryHref } from "@/core/entry-links";
+import { shortDate } from "@/core/days/format";
 import { InlineConfirm } from "@/core/ui/inline-confirm";
+import { PillButton } from "@/core/ui/pill-button";
+import { sheetBehindProps } from "@/core/ui/sheet";
 import { useAppLock } from "@/screens/lock";
 import { useTheme } from "@/theme/use-theme";
 
@@ -18,7 +21,7 @@ import type { Habit, Pause, TimeOfDay } from "../types";
 import { useHabits, useHabitsVersion } from "../use-habits";
 import { DaySheet } from "./day-sheet";
 import { HabitAvatar } from "./habit-avatar";
-import { daysOfMonth, HabitCalendar, monthTitle, shortDate, type CalendarMonth, type DayMark } from "./habit-calendar";
+import { daysOfMonth, HabitCalendar, monthTitle, type CalendarMonth, type DayMark } from "./habit-calendar";
 import { PauseSheet } from "./pause-sheet";
 
 export const HABIT_MISSING_COPY = "This habit isn't here any more.";
@@ -189,29 +192,7 @@ export function HabitScreen({ id }: { id: string }) {
     });
 
   const button = (label: string, onPress: () => void, opts: { filled?: boolean; icon?: keyof typeof Ionicons.glyphMap } = {}) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: space.xs,
-        minHeight: target,
-        paddingHorizontal: space.lg,
-        borderRadius: radius.pill,
-        backgroundColor: opts.filled ? colors.accent : colors.surface,
-        borderWidth: opts.filled ? 0 : 1,
-        borderColor: colors.border,
-        transform: [{ scale: pressed ? 0.97 : 1 }],
-      })}
-    >
-      {opts.icon ? <Ionicons name={opts.icon} size={font.body} color={opts.filled ? colors.accentText : colors.text} /> : null}
-      <Text style={{ color: opts.filled ? colors.accentText : colors.text, fontSize: font.body, fontWeight: "600" }}>
-        {label}
-      </Text>
-    </Pressable>
+    <PillButton label={label} onPress={onPress} variant={opts.filled ? "filled" : "outline"} icon={opts.icon} />
   );
 
   const tile = (label: string, value: number) => (
@@ -249,6 +230,7 @@ export function HabitScreen({ id }: { id: string }) {
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <Stack.Screen options={{ title: h.name }} />
       <ScrollView
+        {...sheetBehindProps(sheetDay !== null || pausing)}
         contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: space.xxl + bottomInset }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.lg }}>

@@ -3,14 +3,8 @@ import { createTestServices } from "@/core/test-services";
 import { ALL_PLUGINS } from "@/plugins";
 import { expoNotifier } from "@/core/notifications/notifier";
 import type { Notifier, PermissionState } from "@/core/notifications/types";
-import {
-  askOnce,
-  readReminder,
-  REMINDER_CONTENT,
-  REMINDER_ID,
-  syncReminder,
-  writeReminder,
-} from "./reminder";
+import { DEFAULT_REMINDER, REMINDER_CONTENT, REMINDER_ID, syncReminder } from "./reminder";
+import { readReminderSetting, writeReminderSetting } from "@/core/notifications/reminder-setting";
 
 jest.mock("@/core/notifications/notifier", () => ({
   expoNotifier: {
@@ -68,11 +62,11 @@ describe("reminder", () => {
 
   it("cancels when disabled", async () => {
     const settings = await freshSettings();
-    await writeReminder(settings, { enabled: false, hour: 8, minute: 30 });
+    await writeReminderSetting(settings, { enabled: false, hour: 8, minute: 30 });
     const { n, calls } = fakeNotifier("granted");
     expect(await syncReminder(settings, n)).toBe("off");
     expect(calls).toEqual([`cancel:${REMINDER_ID}`]);
-    expect(await readReminder(settings)).toEqual({ enabled: false, hour: 8, minute: 30 });
+    expect(await readReminderSetting(settings, DEFAULT_REMINDER)).toEqual({ enabled: false, hour: 8, minute: 30 });
   });
 
   it("schedules nothing without permission", async () => {
@@ -80,47 +74,6 @@ describe("reminder", () => {
     const { n, scheduled } = fakeNotifier("denied");
     expect(await syncReminder(settings, n)).toBe("no-permission");
     expect(scheduled).toEqual([]);
-  });
-
-  it("falls back to defaults for a bad stored time", async () => {
-    const settings = await freshSettings();
-    await settings.set("reminder.time", "07:5x");
-    expect(await readReminder(settings)).toEqual({ enabled: true, hour: 20, minute: 0 });
-    await settings.set("reminder.time", "25:00");
-    expect((await readReminder(settings)).hour).toBe(20);
-  });
-
-  it("askOnce requests only when undetermined and not asked before, then syncs", async () => {
-    const settings = await freshSettings();
-    const { n, calls, scheduled } = fakeNotifier("undetermined");
-    const runPrompt = jest.fn();
-    runPrompt.mockImplementation((p: () => Promise<unknown>) => p());
-    await askOnce(settings, n, runPrompt as never);
-    expect(runPrompt).toHaveBeenCalledTimes(1);
-    expect(calls).toEqual(["request", "schedule"]);
-    expect(scheduled).toHaveLength(1);
-  });
-
-  it("askOnce never asks twice, even when permission stays undetermined", async () => {
-    const settings = await freshSettings();
-    // Still "undetermined" after the request (e.g. the prompt was dismissed), so only the asked key stops a second ask.
-    const { n, calls } = fakeNotifier("undetermined", "undetermined");
-    const runPrompt = jest.fn();
-    runPrompt.mockImplementation((p: () => Promise<unknown>) => p());
-    await askOnce(settings, n, runPrompt as never);
-    await askOnce(settings, n, runPrompt as never);
-    expect(runPrompt).toHaveBeenCalledTimes(1);
-    expect(calls.filter((c) => c === "request")).toHaveLength(1);
-  });
-
-  it("askOnce does not prompt when permission is already decided", async () => {
-    const settings = await freshSettings();
-    const { n, calls } = fakeNotifier("denied");
-    const runPrompt = jest.fn();
-    runPrompt.mockImplementation((p: () => Promise<unknown>) => p());
-    await askOnce(settings, n, runPrompt as never);
-    expect(runPrompt).not.toHaveBeenCalled();
-    expect(calls).not.toContain("request");
   });
 
   it("disabling the journal plugin cancels the reminder", async () => {

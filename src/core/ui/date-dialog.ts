@@ -1,6 +1,6 @@
 import type { DayKey } from "@/core/days/days";
 
-// Helpers for `@expo/ui/jetpack-compose`'s `DatePickerDialog`, shared by the Habits screens.
+// Helpers for `@expo/ui/jetpack-compose`'s `DatePickerDialog`, shared by the screens that pick days.
 
 /** The Material date dialog works in UTC days: a day goes in, and comes back, as UTC midnight. */
 export function utcMidnight(day: DayKey): string {

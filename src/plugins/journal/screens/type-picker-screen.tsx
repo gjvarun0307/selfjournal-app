@@ -30,7 +30,7 @@ export function TypePickerScreen({ day }: { day: DayKey }) {
           accessibilityHint={item.description}
           onPress={() =>
             router.push(
-              item.startRoute ? routeHref(item.startRoute, { day }) : newEntryHref({ typeId: item.id, day }),
+              item.startRoute ? routeHref(item.startRoute, { day, typeId: item.id }) : newEntryHref({ typeId: item.id, day }),
             )
           }
           style={({ pressed }) => ({
