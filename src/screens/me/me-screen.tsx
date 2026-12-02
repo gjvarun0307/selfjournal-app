@@ -8,10 +8,10 @@ import { useTheme } from "@/theme/use-theme";
 /** The Me tab: each enabled plugin's section by `order`, then Settings. */
 export function MeScreen() {
   const host = useHost();
-  // Re-renders when a plugin is switched on or off, so its section comes and goes.
-  useEnabledPlugins();
+  // The sections depend on the hook's ids, so they come and go with a plugin's switch (React Compiler memoizes on inputs).
+  const enabledIds = useEnabledPlugins();
   const { colors, space } = useTheme();
-  const sections = host.meSections();
+  const sections = host.meSections(enabledIds);
   return (
     <ScrollView
       style={{ backgroundColor: colors.background }}

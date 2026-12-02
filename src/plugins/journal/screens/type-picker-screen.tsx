@@ -13,8 +13,9 @@ type IconName = keyof typeof Ionicons.glyphMap;
 export function TypePickerScreen({ day }: { day: DayKey }) {
   const { colors, space, radius, font } = useTheme();
   const host = useHost();
-  useEnabledPlugins(); // re-render when a plugin is switched on or off
-  const types = host.entryTypes();
+  // The types depend on the hook's ids, so they follow a plugin's switch (React Compiler memoizes on inputs).
+  const enabledIds = useEnabledPlugins();
+  const types = host.entryTypes(enabledIds);
 
   return (
     <FlatList

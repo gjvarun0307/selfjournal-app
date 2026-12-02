@@ -268,9 +268,20 @@ describe("PluginHost", () => {
       const host = new PluginHost([withTypes("a", ["x"]), withTypes("b", ["y"])], ctx);
       await host.start();
       await host.setEnabled("b", false);
-      expect(host.entryTypes().map((t) => t.id)).toEqual(["a.x"]);
+      expect(host.entryTypes(host.enabledIds()).map((t) => t.id)).toEqual(["a.x"]);
       expect(host.entryType("b.y")?.id).toBe("b.y");
       expect(host.entryType("nope.z")).toBeUndefined();
+    });
+
+    it("entryTypes(ids) follows the ids it is given, in plugin order", async () => {
+      const { ctx } = setup();
+      const host = new PluginHost([withTypes("a", ["x"]), withTypes("b", ["y"])], ctx);
+      await host.start();
+      await host.setEnabled("b", false);
+      // The UI passes useEnabledPlugins()'s value, so the result depends on it (React Compiler memoizes on inputs).
+      expect(host.entryTypes(["b", "a"]).map((t) => t.id)).toEqual(["a.x", "b.y"]);
+      expect(host.entryTypes(["b"]).map((t) => t.id)).toEqual(["b.y"]);
+      expect(host.entryTypes(["nope"])).toEqual([]);
     });
 
     it("throws when two plugins share a type id", () => {
@@ -331,12 +342,28 @@ describe("PluginHost", () => {
       ], ctx);
       await host.start();
       await host.setEnabled("d", false);
-      expect(host.meSections()).toEqual([
+      const ids = host.enabledIds();
+      expect(host.meSections(ids)).toEqual([
         { pluginId: "b", order: 10, component: B },
         { pluginId: "a", order: 20, component: A },
         { pluginId: "c", order: 20, component: C },
       ]);
-      expect(host.overlays()).toEqual([{ pluginId: "a", component: A }, { pluginId: "c", component: C }]);
+      expect(host.overlays(ids)).toEqual([{ pluginId: "a", component: A }, { pluginId: "c", component: C }]);
+    });
+
+    it("meSections(ids) and overlays(ids) follow the ids they are given, not the host's state", async () => {
+      const { ctx } = setup();
+      const A = () => null, D = () => null;
+      const host = new PluginHost([
+        { ...plain("a"), meSection: { order: 20, component: A }, overlay: A },
+        { ...plain("d"), meSection: { order: 5, component: D }, overlay: D },
+      ], ctx);
+      await host.start();
+      await host.setEnabled("d", false);
+      expect(host.meSections(["a", "d"]).map((s) => s.pluginId)).toEqual(["d", "a"]);
+      expect(host.overlays(["d", "a"]).map((o) => o.pluginId)).toEqual(["a", "d"]);
+      expect(host.meSections([])).toEqual([]);
+      expect(host.overlays(["nope"])).toEqual([]);
     });
 
     it("the constructor throws on invalid rewards", () => {

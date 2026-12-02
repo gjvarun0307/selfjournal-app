@@ -8,9 +8,9 @@ import { useEnabledPlugins, useHost } from "@/core/app-provider";
  */
 export function PluginOverlays() {
   const host = useHost();
-  // Re-renders when a plugin is switched on or off.
-  useEnabledPlugins();
-  const overlays = host.overlays();
+  // The overlays depend on the hook's ids, so they follow a plugin's switch (React Compiler memoizes on inputs).
+  const enabledIds = useEnabledPlugins();
+  const overlays = host.overlays(enabledIds);
   if (overlays.length === 0) return null;
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
