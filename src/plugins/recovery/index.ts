@@ -1,10 +1,12 @@
 import { AppState } from "react-native";
 
 import type { DayKey } from "@/core/days/days";
+import { expoNotifier } from "@/core/notifications/notifier";
 import type { PluginDefinition } from "@/core/plugins/types";
 
 import { recoveryEntryTypes } from "./entry-types";
 import { getRecoveryService } from "./recovery-service";
+import { cancelRecoveryReminders, RECOVERY_REMINDER_DEFAULTS, syncRecoveryReminders } from "./reminders";
 
 declare module "@/core/events/types" {
   interface AppEvents {
@@ -27,6 +29,12 @@ export const recoveryPlugin: PluginDefinition = {
   icon: "leaf",
   tab: { route: "recovery", title: "Recovery", icon: "leaf", order: 30 },
   entryTypes: recoveryEntryTypes,
+  reminder: {
+    title: "Recovery",
+    note: "A gentle nudge on days you haven't looked in",
+    defaults: RECOVERY_REMINDER_DEFAULTS,
+    sync: (ctx) => syncRecoveryReminders(getRecoveryService(ctx), ctx.settings, expoNotifier),
+  },
   activate(ctx) {
     const svc = getRecoveryService(ctx);
     ctx.bus.on("journal.entryCreated", (e) => svc.indexLink(e));
@@ -39,7 +47,18 @@ export const recoveryPlugin: PluginDefinition = {
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active") catchUp();
     });
-    return () => sub.remove();
+    // Re-planned on every change, which includes opening the tab (`markOpened`).
+    const sync = () =>
+      syncRecoveryReminders(svc, ctx.settings, expoNotifier).catch((e) =>
+        console.warn("[Recovery] couldn't plan reminders", e),
+      );
+    sync();
+    const unsubscribe = svc.subscribe(sync);
+    return () => {
+      sub.remove();
+      unsubscribe();
+      cancelRecoveryReminders(expoNotifier).catch((e) => console.warn("[Recovery] couldn't cancel reminders", e));
+    };
   },
   migrations: [
     {

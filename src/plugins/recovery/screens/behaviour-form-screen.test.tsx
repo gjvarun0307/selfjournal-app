@@ -241,6 +241,23 @@ describe("BehaviourFormScreen: saving a new one", () => {
     expect(notifier.request).toHaveBeenCalledTimes(1);
   });
 
+  it("plans the Recovery reminders right after permission is granted", async () => {
+    const { form, notifier } = await setup();
+    notifier.request.mockImplementation(async () => {
+      notifier.permission.mockResolvedValue("granted");
+      return "granted";
+    });
+    await fromScratch(form);
+    await fireEvent.changeText(nameInput(), "Vaping");
+    await fireEvent.press(screen.getByText("Save"));
+    await act(async () => undefined);
+    expect(notifier.scheduleManyAt).toHaveBeenCalledTimes(1);
+    const [items, content] = notifier.scheduleManyAt.mock.calls[0] as unknown as [{ id: string }[], unknown];
+    expect(items.length).toBeGreaterThan(20);
+    expect(items.every((i) => i.id.startsWith("recovery."))).toBe(true);
+    expect(content).toEqual({ title: "SelfJournal", body: "A gentle nudge from SelfJournal.", data: { url: "/recovery" } });
+  });
+
   it("doesn't ask when the Recovery reminder is off", async () => {
     const { ctx, svc, form, notifier } = await setup();
     await writeReminderSetting(ctx.settings, { enabled: false, hour: 21, minute: 0 });

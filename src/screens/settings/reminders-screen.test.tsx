@@ -62,15 +62,24 @@ describe("RemindersScreen", () => {
     await render(ui());
     expect(await screen.findByText("Journal")).toBeTruthy();
     expect(screen.getByText("A gentle nudge to check in each day")).toBeTruthy();
-    expect(screen.getAllByRole("switch")).toHaveLength(1);
+    expect(screen.getAllByRole("switch")).toHaveLength(2);
+  });
+
+  it("lists Recovery with its title and note when Recovery is on", async () => {
+    const { ui } = await setup();
+    await render(ui());
+    expect(await screen.findByText("Recovery")).toBeTruthy();
+    expect(screen.getByText("A gentle nudge on days you haven't looked in")).toBeTruthy();
   });
 
   it("lists nothing when no enabled plugin contributes a reminder", async () => {
     const { host, ui } = await setup();
     await host.setEnabled("journal", false);
+    await host.setEnabled("recovery", false);
     await render(ui());
     await act(async () => undefined);
     expect(screen.queryByText("Journal")).toBeNull();
+    expect(screen.queryByText("Recovery")).toBeNull();
     expect(screen.queryAllByRole("switch")).toHaveLength(0);
   });
 

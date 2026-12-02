@@ -18,7 +18,7 @@ import { sheetBehindProps } from "@/core/ui/sheet";
 import { useAppLock } from "@/screens/lock";
 import { useTheme } from "@/theme/use-theme";
 
-import { RECOVERY_REMINDER_DEFAULTS } from "../reminders";
+import { RECOVERY_REMINDER_DEFAULTS, syncRecoveryReminders } from "../reminders";
 import type { RecoveryStarter } from "../starters";
 import type { Behaviour, BehaviourInput, History } from "../types";
 import { useRecovery } from "../use-recovery";
@@ -179,7 +179,11 @@ function BehaviourForm({
   const askAboutReminders = async () => {
     try {
       const reminder = await readReminderSetting(ctx.settings, RECOVERY_REMINDER_DEFAULTS);
-      if (reminder.enabled) await askOnce(ctx.settings, notifier, withSystemPrompt);
+      if (reminder.enabled) {
+        await askOnce(ctx.settings, notifier, withSystemPrompt);
+        // Permission may just have been granted, so plan the reminders now.
+        await syncRecoveryReminders(recovery, ctx.settings, notifier);
+      }
     } catch (e) {
       console.warn("[Recovery] couldn't ask for notifications", e);
     }
