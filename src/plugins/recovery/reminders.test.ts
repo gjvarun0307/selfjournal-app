@@ -19,20 +19,20 @@ describe("planRecoveryReminders", () => {
   it("plans 28 days at 21:00, starting today", () => {
     const plan = planRecoveryReminders(base);
     expect(plan).toHaveLength(28);
-    expect(plan[0]).toEqual({ id: "recovery.2026-12-01", at: new Date(2026, 11, 1, 21, 0) });
-    expect(plan[27].id).toBe("recovery.2026-12-28");
+    expect(plan[0]).toEqual({ id: "recovery.2026-12-01.2100", at: new Date(2026, 11, 1, 21, 0) });
+    expect(plan[27].id).toBe("recovery.2026-12-28.2100");
   });
 
   it("skips today once Recovery was opened", () => {
     const plan = planRecoveryReminders({ ...base, openedToday: true });
     expect(plan).toHaveLength(27);
-    expect(plan[0].id).toBe("recovery.2026-12-02");
+    expect(plan[0].id).toBe("recovery.2026-12-02.2100");
   });
 
   it("skips today when the time has passed", () => {
     const plan = planRecoveryReminders({ ...base, now: new Date(2026, 11, 1, 22, 0) });
     expect(plan).toHaveLength(27);
-    expect(plan[0].id).toBe("recovery.2026-12-02");
+    expect(plan[0].id).toBe("recovery.2026-12-02.2100");
   });
 
   it("plans nothing when disabled or nothing is active", () => {
@@ -42,7 +42,7 @@ describe("planRecoveryReminders", () => {
 
   it("uses the set time", () => {
     const plan = planRecoveryReminders({ ...base, setting: { enabled: true, hour: 8, minute: 30 } });
-    expect(plan[0]).toEqual({ id: "recovery.2026-12-02", at: new Date(2026, 11, 2, 8, 30) });
+    expect(plan[0]).toEqual({ id: "recovery.2026-12-02.0830", at: new Date(2026, 11, 2, 8, 30) });
   });
 });
 
@@ -109,7 +109,7 @@ describe("syncRecoveryReminders", () => {
     await syncRecoveryReminders(source(true), settings, n, NOW);
     calls.length = 0;
     await syncRecoveryReminders(source(true, "2026-12-01"), settings, n, NOW);
-    expect(calls).toEqual(["cancel:recovery.2026-12-01"]);
+    expect(calls).toEqual(["cancel:recovery.2026-12-01.2100"]);
     expect(live.has("journal.daily-reminder")).toBe(true);
   });
 
@@ -118,6 +118,34 @@ describe("syncRecoveryReminders", () => {
     const { n, calls } = fakeNotifier("granted");
     await syncRecoveryReminders(source(true), settings, n, NOW);
     expect(calls).toEqual([]);
+  });
+
+  it("moves every scheduled reminder when the time changes", async () => {
+    const { n, calls, live } = fakeNotifier("granted");
+    await syncRecoveryReminders(source(true), settings, n, NOW);
+    const before = [...live].filter((id) => id.startsWith("recovery."));
+    expect(before).toHaveLength(28);
+    calls.length = 0;
+
+    await writeReminderSetting(settings, { enabled: true, hour: 10, minute: 0 });
+    await syncRecoveryReminders(source(true), settings, n, NOW);
+
+    // Every 21:00 alarm is cancelled; 10:00 today has passed, so 27 new ones start tomorrow.
+    expect(calls.filter((c) => c.startsWith("cancel:")).sort()).toEqual(before.map((id) => `cancel:${id}`).sort());
+    const scheduled = calls.filter((c) => c.startsWith("schedule:"));
+    expect(scheduled).toHaveLength(27);
+    expect(scheduled[0]).toBe("schedule:recovery.2026-12-02.1000");
+    expect([...live].filter((id) => id.startsWith("recovery.")).every((id) => id.endsWith(".1000"))).toBe(true);
+  });
+
+  it("cancels reminders scheduled under the old day-only ids", async () => {
+    const { n, calls, live } = fakeNotifier("granted");
+    live.add("recovery.2026-12-01");
+    live.add("recovery.2026-12-02");
+    await syncRecoveryReminders(source(true), settings, n, NOW);
+    expect(calls).toEqual(expect.arrayContaining(["cancel:recovery.2026-12-01", "cancel:recovery.2026-12-02"]));
+    expect(live.has("recovery.2026-12-01")).toBe(false);
+    expect(live.has("recovery.2026-12-01.2100")).toBe(true);
   });
 
   it("folds a request made during a run into one more run", async () => {

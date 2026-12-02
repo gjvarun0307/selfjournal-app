@@ -124,7 +124,7 @@ describe("recovery plugin reminders", () => {
     await svc.create(behaviour);
     await recoveryRemindersSettled();
     expect(recoveryIds()).toHaveLength(28);
-    expect(scheduled.get("recovery.2026-12-01")).toEqual(new Date(2026, 11, 1, 21, 0));
+    expect(scheduled.get("recovery.2026-12-01.2100")).toEqual(new Date(2026, 11, 1, 21, 0));
   });
 
   it("opening Recovery cancels only today's reminder", async () => {
@@ -134,7 +134,7 @@ describe("recovery plugin reminders", () => {
     notifier.cancel.mockClear();
     await svc.markOpened("2026-12-01");
     await recoveryRemindersSettled();
-    expect(notifier.cancel.mock.calls).toEqual([["recovery.2026-12-01"]]);
+    expect(notifier.cancel.mock.calls).toEqual([["recovery.2026-12-01.2100"]]);
     expect(recoveryIds()).toHaveLength(27);
   });
 

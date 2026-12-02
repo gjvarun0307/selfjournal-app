@@ -12,6 +12,8 @@ export const RECOVERY_REMINDER_DEFAULTS: ReminderSetting = { enabled: true, hour
 /** Every Recovery reminder id starts with this, so cancelling them never touches another plugin's. */
 const PREFIX = "recovery.";
 
+const pad = (n: number) => String(n).padStart(2, "0");
+
 /** Generic on purpose: a reminder never names a behaviour. A tap opens the Recovery tab. */
 export const RECOVERY_REMINDER_CONTENT = {
   title: "SelfJournal",
@@ -47,7 +49,8 @@ export function planRecoveryReminders(i: {
     // Local wall-clock time of that day, so DST never shifts a reminder.
     const at = new Date(y, mo - 1, d, i.setting.hour, i.setting.minute);
     if (at.getTime() <= i.now.getTime()) continue;
-    out.push({ id: `${PREFIX}${day}`, at });
+    // The id carries the day and the time, so a time change re-plans every alarm through applyPlan's diff.
+    out.push({ id: `${PREFIX}${day}.${pad(i.setting.hour)}${pad(i.setting.minute)}`, at });
   }
   return out;
 }
