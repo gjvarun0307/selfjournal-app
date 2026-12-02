@@ -115,7 +115,7 @@ describe("recovery plugin activate", () => {
     jest.spyOn(svc, "catchUp").mockRejectedValueOnce(new Error("disk"));
     fire("active");
     await new Promise((r) => setImmediate(r));
-    expect(warn).toHaveBeenCalledWith(expect.any(String), expect.any(Error));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("[Recovery]"), expect.any(Error));
   });
 });
 
