@@ -11,7 +11,7 @@ import { UnlockBanner } from "./unlock-banner";
 
 let mockLocked = false;
 jest.mock("@/screens/lock", () => ({ useAppLock: () => ({ locked: mockLocked }) }));
-jest.mock("expo-router", () => ({ router: { navigate: jest.fn(), push: jest.fn() } }));
+jest.mock("expo-router", () => ({ router: { navigate: jest.fn(), push: jest.fn(), dismissTo: jest.fn() } }));
 
 /** A stand-in for the service's celebration buffer: `takeCelebrations` empties it, `notify` is an award landing. */
 const mockBuffer: Celebration[] = [];
@@ -71,6 +71,7 @@ beforeEach(() => {
   mockTake.mockClear();
   jest.mocked(router.push).mockClear();
   jest.mocked(router.navigate).mockClear();
+  jest.mocked(router.dismissTo).mockClear();
   appStateListeners.clear();
   jest.spyOn(AppState, "addEventListener").mockImplementation((_t, l) => {
     const listener = l as (s: AppStateStatus) => void;
@@ -133,11 +134,12 @@ describe("UnlockBanner", () => {
     expect(screen.queryByText("✍️ Bronze · First page")).toBeNull();
   });
 
-  it("a level-up opens the Me tab on tap with navigate, so it unwinds to the existing tabs", async () => {
+  it("a level-up opens the Me tab on tap with dismissTo, so it unwinds to the existing tabs", async () => {
     mockBuffer.push({ kind: "level", level: 3 });
     await render(ui());
     await tap();
-    expect(router.navigate).toHaveBeenCalledWith("/me");
+    expect(router.dismissTo).toHaveBeenCalledWith("/me");
+    expect(router.navigate).not.toHaveBeenCalled();
     expect(router.push).not.toHaveBeenCalled();
   });
 
