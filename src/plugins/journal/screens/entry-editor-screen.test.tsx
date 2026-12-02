@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { Modal, Text, View } from "react-native";
 
@@ -176,6 +176,14 @@ describe("EntryEditorScreen", () => {
     expect(screen.queryByText("Leave without saving? What you wrote here won't be kept.")).toBeNull();
     expect(mockDispatch).not.toHaveBeenCalled();
     expect(screen.getByDisplayValue("Hades")).toBeTruthy();
+  });
+
+  it("the fields and the Save bar sit inside the keyboard-avoiding form", async () => {
+    const { editor } = await setup();
+    await editor(newGame());
+    const root = within(await screen.findByTestId("keyboard-form"));
+    expect(root.getByLabelText("Game")).toBeTruthy();
+    expect(root.getByLabelText("Save")).toBeTruthy();
   });
 
   it("leaves without asking when nothing changed", async () => {

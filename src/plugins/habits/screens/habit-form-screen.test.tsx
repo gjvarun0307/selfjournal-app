@@ -404,6 +404,14 @@ describe("HabitFormScreen: lock and leaving", () => {
     expect(mockDispatch).toHaveBeenCalledWith(BACK);
   });
 
+  it("the fields and the bottom bar sit inside the keyboard-avoiding form", async () => {
+    const { form } = await setup();
+    await render(form({ kind: "new" }));
+    const root = within(await screen.findByTestId("keyboard-form"));
+    expect(root.getByLabelText("Why it matters to you")).toBeTruthy();
+    expect(root.getByText("Start this habit")).toBeTruthy();
+  });
+
   it("leaving without changes doesn't ask", async () => {
     const { form } = await setup();
     await render(form({ kind: "new" }));
