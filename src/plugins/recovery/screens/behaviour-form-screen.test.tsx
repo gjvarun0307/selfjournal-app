@@ -13,19 +13,29 @@ import { tokens } from "@/theme/tokens";
 
 import { getRecoveryService } from "../recovery-service";
 import type { BehaviourInput } from "../types";
-import { BehaviourFormScreen, NAME_NEEDED } from "./behaviour-form-screen";
+import { BehaviourFormScreen, LEAVE_MESSAGE, NAME_NEEDED } from "./behaviour-form-screen";
 import { AMOUNT_NEEDED_DAY } from "./wins-editor";
 
 let mockId = 0;
 jest.mock("expo-crypto", () => ({ randomUUID: () => `id-${++mockId}` }));
 jest.mock("@/core/locale", () => ({ currencySymbol: () => "₹" }));
 
+type PreventCallback = (e: { data: { action: unknown } }) => void;
 const mockRouter = { replace: jest.fn(), back: jest.fn() };
+const mockDispatch = jest.fn();
+const mockDisable = jest.fn();
+const mockPrevent: { enabled: boolean; callback?: PreventCallback } = { enabled: false };
 jest.mock("expo-router", () => ({
   useFocusEffect: (effect: () => void) => jest.requireActual<typeof import("react")>("react").useEffect(effect, [effect]),
   router: {
     replace: (...a: unknown[]) => mockRouter.replace(...a),
     back: (...a: unknown[]) => mockRouter.back(...a),
+  },
+  useNavigation: () => ({ dispatch: (...a: unknown[]) => mockDispatch(...a) }),
+  usePreventRemove: (enabled: boolean, callback?: PreventCallback) => {
+    mockPrevent.enabled = enabled;
+    mockPrevent.callback = callback;
+    return mockDisable;
   },
 }));
 
@@ -96,10 +106,25 @@ async function fromScratch(form: (id?: string) => React.JSX.Element) {
   await screen.findByLabelText("Name");
 }
 
+const BACK = { type: "GO_BACK" };
+
+/** What a back press or swipe does: the guard's callback while it's on, else the navigation goes through. */
+async function attemptLeave() {
+  await act(async () => {
+    if (mockPrevent.enabled) mockPrevent.callback?.({ data: { action: BACK } });
+    else mockDispatch(BACK);
+  });
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockLocked = false;
   mockDialogs.date = undefined;
+  mockPrevent.enabled = false;
+  mockPrevent.callback = undefined;
+  mockDisable.mockImplementation(() => {
+    mockPrevent.enabled = false;
+  });
 });
 
 describe("BehaviourFormScreen: starters", () => {
@@ -329,6 +354,81 @@ describe("BehaviourFormScreen: editing", () => {
     const { form } = await setup();
     await render(form("nope"));
     expect(await screen.findByText("This one couldn't be found.")).toBeTruthy();
+  });
+});
+
+describe("BehaviourFormScreen: leaving without saving", () => {
+  const alcohol = (): BehaviourInput => ({
+    name: "Alcohol",
+    emoji: "🍷",
+    startedOn: shiftDay(today(), -20),
+    history: null,
+    wins: [{ kind: "money", unit: "₹", object: "saved", per: "day", amount: 100 }],
+  });
+
+  it("a starter's own values aren't changes: leaving doesn't ask", async () => {
+    const { form } = await setup();
+    await render(form());
+    await fireEvent.press(await screen.findByText("Alcohol"));
+    await screen.findByLabelText("Name");
+    expect(mockPrevent.enabled).toBe(false);
+    await attemptLeave();
+    expect(screen.queryByText(LEAVE_MESSAGE)).toBeNull();
+    expect(mockDispatch).toHaveBeenCalledWith(BACK);
+  });
+
+  it("after typing, leaving asks; Keep editing keeps the input, Leave goes", async () => {
+    const { form } = await setup();
+    await fromScratch(form);
+    await fireEvent.changeText(nameInput(), "Gaming");
+
+    await attemptLeave();
+    expect(LEAVE_MESSAGE).toBe("Leave without saving?");
+    expect(screen.getByText(LEAVE_MESSAGE)).toBeTruthy();
+    expect(mockDispatch).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByLabelText("Keep editing"));
+    expect(screen.queryByText(LEAVE_MESSAGE)).toBeNull();
+    expect(nameInput().props.value).toBe("Gaming");
+
+    await attemptLeave();
+    await fireEvent.press(screen.getByLabelText("Leave"));
+    expect(mockDispatch).toHaveBeenCalledWith(BACK);
+  });
+
+  it("editing: an unchanged form leaves quietly, a changed amount asks", async () => {
+    const { svc, form } = await setup();
+    const b = await svc.create(alcohol());
+    await render(form(b.id));
+    await screen.findByLabelText("Name");
+    expect(mockPrevent.enabled).toBe(false);
+
+    await fireEvent.changeText(screen.getByTestId("win-0-amount"), "150");
+    await attemptLeave();
+    expect(screen.getByText(LEAVE_MESSAGE)).toBeTruthy();
+    expect(mockDispatch).not.toHaveBeenCalled();
+  });
+
+  it("no question right after a successful Save", async () => {
+    const { form } = await setup();
+    await fromScratch(form);
+    await fireEvent.changeText(nameInput(), "Gaming");
+    expect(mockPrevent.enabled).toBe(true);
+    await fireEvent.press(screen.getByText("Save"));
+
+    expect(mockRouter.replace).toHaveBeenCalled();
+    expect(mockDisable).toHaveBeenCalled();
+    expect(mockPrevent.enabled).toBe(false);
+    await attemptLeave();
+    expect(screen.queryByText(LEAVE_MESSAGE)).toBeNull();
+  });
+
+  it("asks in the screen's own tree, never a Modal", async () => {
+    const { form } = await setup();
+    await fromScratch(form);
+    await fireEvent.changeText(nameInput(), "Gaming");
+    await attemptLeave();
+    expect(screen.getByText(LEAVE_MESSAGE)).toBeTruthy();
+    expect(modals()).toEqual([]);
   });
 });
 
