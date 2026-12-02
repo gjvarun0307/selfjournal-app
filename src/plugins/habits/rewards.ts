@@ -1,4 +1,4 @@
-import { dayKey, shiftDay, weekStart } from "@/core/days/days";
+import { dayKey, shiftDay } from "@/core/days/days";
 import type { PluginContext } from "@/core/plugins/types";
 import { xpRule, type RewardsContribution } from "@/core/rewards/types";
 

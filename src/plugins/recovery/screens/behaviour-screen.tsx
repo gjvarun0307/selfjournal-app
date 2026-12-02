@@ -12,6 +12,7 @@ import { newEntryHref } from "@/core/entry-links";
 import { InlineConfirm } from "@/core/ui/inline-confirm";
 import { PillButton } from "@/core/ui/pill-button";
 import { sheetBehindProps } from "@/core/ui/sheet";
+import { useChanged } from "@/core/ui/use-changed";
 import { useTheme } from "@/theme/use-theme";
 
 import { winLine } from "../format";
@@ -102,9 +103,8 @@ export function BehaviourScreen({ id }: { id: string }) {
 
   // The last logged day removed: nothing left to fix.
   const noSlips = data !== null && data.slips.length === 0;
-  useEffect(() => {
-    if (noSlips) setFixing(false);
-  }, [noSlips]);
+  const slipsGone = useChanged(noSlips) && noSlips;
+  if (slipsGone) setFixing(false);
 
   /** One write at a time; a quick second press is ignored. */
   const once = async (what: string, action: () => Promise<void>) => {

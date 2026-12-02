@@ -1,5 +1,5 @@
 import { DatePickerDialog, Host } from "@expo/ui/jetpack-compose";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import type { DayKey } from "@/core/days/days";
@@ -10,6 +10,7 @@ import type { Pause } from "../types";
 import { dayFromDialog, localNoon, utcMidnight } from "@/core/ui/date-dialog";
 import { shortDate } from "@/core/days/format";
 import { Sheet } from "@/core/ui/sheet";
+import { useChanged } from "@/core/ui/use-changed";
 
 export const UNTIL_BEFORE_FROM = "The end can't be before the start.";
 
@@ -48,7 +49,8 @@ export function PauseSheet({
   const [busy, setBusy] = useState(false);
 
   // Each opening starts fresh: from today, until I resume.
-  useEffect(() => {
+  const opening = useChanged(visible ? today : null);
+  if (opening) {
     if (visible) {
       setFrom(today);
       setUntil(null);
@@ -56,7 +58,7 @@ export function PauseSheet({
     } else {
       setPicking(null);
     }
-  }, [visible, today]);
+  }
 
   const pick = (date: Date) => {
     const day = dayFromDialog(date);

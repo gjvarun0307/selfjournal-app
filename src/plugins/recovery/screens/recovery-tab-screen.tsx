@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
 import { usePluginContext } from "@/core/app-provider";
@@ -87,8 +87,7 @@ export function RecoveryTabScreen() {
   );
 
   const [moment, setMoment] = useState<MilestoneMoment | null>(null);
-  const momentRef = useRef(moment);
-  momentRef.current = moment;
+  const momentShowing = useEffectEvent(() => moment !== null);
   // Opens run one after another, so two at once (focus and a new day) never show one milestone twice.
   const opens = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
@@ -96,7 +95,7 @@ export function RecoveryTabScreen() {
     opens.current = opens.current
       .then(async () => {
         await recovery.markOpened(today);
-        if (momentRef.current) return;
+        if (momentShowing()) return;
         const next = await dueMilestone(recovery, settings, today);
         if (!next || !mounted.current) return;
         setMoment(next);

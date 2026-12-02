@@ -12,6 +12,7 @@ import { shortDate } from "@/core/days/format";
 import { InlineConfirm } from "@/core/ui/inline-confirm";
 import { PillButton } from "@/core/ui/pill-button";
 import { sheetBehindProps } from "@/core/ui/sheet";
+import { useChanged } from "@/core/ui/use-changed";
 import { useAppLock } from "@/screens/lock";
 import { useTheme } from "@/theme/use-theme";
 
@@ -119,11 +120,11 @@ export function HabitScreen({ id }: { id: string }) {
   }, [habits, id, version, today, month]);
 
   // Sheets and the date dialog close when the app locks (a dialog is its own window, above the lock).
-  useEffect(() => {
-    if (!locked) return;
+  const lockedNow = useChanged(locked) && locked;
+  if (lockedNow) {
     setSheetDay(null);
     setPausing(false);
-  }, [locked]);
+  }
 
   /** One write at a time; a quick second press is ignored. */
   const once = async (what: string, action: () => Promise<void>) => {
@@ -190,10 +191,6 @@ export function HabitScreen({ id }: { id: string }) {
       await habits.remove(h.id);
       router.back();
     });
-
-  const button = (label: string, onPress: () => void, opts: { filled?: boolean; icon?: keyof typeof Ionicons.glyphMap } = {}) => (
-    <PillButton label={label} onPress={onPress} variant={opts.filled ? "filled" : "outline"} icon={opts.icon} />
-  );
 
   const tile = (label: string, value: number) => (
     <View
@@ -276,7 +273,7 @@ export function HabitScreen({ id }: { id: string }) {
             <Text style={{ flex: 1, color: colors.text, fontSize: font.body }}>
               {`Paused since ${shortDate(pausedNow.from, today)}`}
             </Text>
-            {button("Resume", () => void resume(pausedNow))}
+            <PillButton label="Resume" onPress={() => void resume(pausedNow)} variant="outline" />
           </View>
         ) : null}
 
@@ -315,7 +312,7 @@ export function HabitScreen({ id }: { id: string }) {
         </View>
 
         {data.doneToday && journalOn && !data.linkedToday
-          ? button("Write about today", () => void write(today), { filled: true, icon: "create-outline" })
+          ? <PillButton label="Write about today" onPress={() => void write(today)} variant="filled" icon="create-outline" />
           : null}
 
         {confirmingDelete ? (
@@ -329,11 +326,15 @@ export function HabitScreen({ id }: { id: string }) {
         ) : (
           <>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
-              {button("Edit", () => router.push({ pathname: "/habits/[id]/edit", params: { id: h.id } }))}
-              {button("Pause…", () => setPausing(true))}
+              <PillButton
+                label="Edit"
+                onPress={() => router.push({ pathname: "/habits/[id]/edit", params: { id: h.id } })}
+                variant="outline"
+              />
+              <PillButton label="Pause…" onPress={() => setPausing(true)} variant="outline" />
               {h.archivedAt === null
-                ? button("Archive", () => void once("archive", () => habits.setArchived(h.id, true)))
-                : button("Unarchive", () => void once("unarchive", () => habits.setArchived(h.id, false)))}
+                ? <PillButton label="Archive" onPress={() => void once("archive", () => habits.setArchived(h.id, true))} variant="outline" />
+                : <PillButton label="Unarchive" onPress={() => void once("unarchive", () => habits.setArchived(h.id, false))} variant="outline" />}
             </View>
             <Pressable
               accessibilityRole="button"

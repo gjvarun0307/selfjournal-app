@@ -17,6 +17,7 @@ import { InlineConfirm } from "@/core/ui/inline-confirm";
 import { KeyboardForm } from "@/core/ui/keyboard-form";
 import { PillButton } from "@/core/ui/pill-button";
 import { sheetBehindProps } from "@/core/ui/sheet";
+import { useChanged } from "@/core/ui/use-changed";
 import { useAppLock } from "@/screens/lock";
 import { useTheme } from "@/theme/use-theme";
 
@@ -195,7 +196,7 @@ export function HabitFormScreen({ mode, notifier = expoNotifier }: { mode: FormM
     return (
       <View style={{ flex: 1, backgroundColor: colors.background, padding: space.xl }}>
         <Text style={{ color: colors.textMuted, fontSize: font.body, textAlign: "center" }}>
-          This habit couldn't be found.
+          {"This habit couldn't be found."}
         </Text>
       </View>
     );
@@ -253,11 +254,11 @@ function HabitForm({
   });
 
   // The date and time dialogs are their own windows above the lock overlay, so they go when the app locks.
-  useEffect(() => {
-    if (!locked) return;
+  const lockedNow = useChanged(locked) && locked;
+  if (lockedNow) {
     setPickingDate(false);
     setPickingTime(false);
-  }, [locked]);
+  }
 
   const refreshPermission = useCallback(
     () => notifier.permission().then(setPermission, () => undefined),

@@ -17,6 +17,7 @@ import { InlineConfirm } from "@/core/ui/inline-confirm";
 import { KeyboardForm } from "@/core/ui/keyboard-form";
 import { PillButton } from "@/core/ui/pill-button";
 import { sheetBehindProps } from "@/core/ui/sheet";
+import { useChanged } from "@/core/ui/use-changed";
 import { useAppLock } from "@/screens/lock";
 import { useTheme } from "@/theme/use-theme";
 
@@ -131,7 +132,7 @@ export function BehaviourFormScreen({ id, notifier = expoNotifier }: { id?: stri
     return (
       <View style={{ flex: 1, backgroundColor: colors.background, padding: space.xl }}>
         <Text style={{ color: colors.textMuted, fontSize: font.body, textAlign: "center" }}>
-          This one couldn't be found.
+          {"This one couldn't be found."}
         </Text>
       </View>
     );
@@ -175,9 +176,8 @@ function BehaviourForm({
   });
 
   // The date dialog is its own window above the lock overlay, so it goes when the app locks.
-  useEffect(() => {
-    if (locked) setPickingDate(false);
-  }, [locked]);
+  const lockedNow = useChanged(locked) && locked;
+  if (lockedNow) setPickingDate(false);
 
   const set = <K extends keyof FormValues>(key: K, value: FormValues[K]) => {
     setValues((v) => ({ ...v, [key]: value }));
