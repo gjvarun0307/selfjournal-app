@@ -1,5 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Text, View } from "react-native";
 
 import type { DayKey } from "@/core/days/days";
@@ -9,6 +9,7 @@ import { useTheme } from "@/theme/use-theme";
 import type { DayMark } from "./habit-calendar";
 import { longDate } from "./habits-tab-screen";
 import { Sheet } from "@/core/ui/sheet";
+import { useChanged } from "@/core/ui/use-changed";
 
 /**
  * One past day of a habit: "Mark done" when it isn't done (no celebration, just a quiet note), else
@@ -35,7 +36,8 @@ export function DaySheet({
   const [marked, setMarked] = useState(false);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
-  useEffect(() => setMarked(false), [day]);
+  const dayChanged = useChanged(day);
+  if (dayChanged) setMarked(false);
 
   const done = mark?.done === true;
   const hasEntry = journalOn && mark?.entryId != null;
@@ -55,12 +57,6 @@ export function DaySheet({
     }
   };
 
-  const button = (label: string, onPress: () => void, filled: boolean) => (
-    <View style={{ flex: 1 }}>
-      <PillButton label={label} onPress={onPress} variant={filled ? "filled" : "outline"} disabled={busy} />
-    </View>
-  );
-
   return (
     <Sheet visible={day !== null} onClose={onClose} insetBottom>
       {day !== null ? (
@@ -78,23 +74,36 @@ export function DaySheet({
           <View style={{ flexDirection: "row", gap: space.md, marginTop: space.sm }}>
             {done ? (
               <>
-                {button("Unmark", () => void run(() => onUnmark(day)), false)}
-                {journalOn && !hasEntry ? button("Write about this day", () => onWrite(day), true) : null}
+                <DayButton label="Unmark" onPress={() => void run(() => onUnmark(day))} filled={false} disabled={busy} />
+                {journalOn && !hasEntry ? (
+                  <DayButton label="Write about this day" onPress={() => onWrite(day)} filled disabled={busy} />
+                ) : null}
               </>
             ) : (
-              button(
-                "Mark done",
-                () =>
+              <DayButton
+                label="Mark done"
+                onPress={() =>
                   void run(async () => {
                     await onMarkDone(day);
                     setMarked(true);
-                  }),
-                true,
-              )
+                  })
+                }
+                filled
+                disabled={busy}
+              />
             )}
           </View>
         </>
       ) : null}
     </Sheet>
+  );
+}
+
+/** One of the sheet's buttons, sharing the row equally with the other. */
+function DayButton({ label, onPress, filled, disabled }: { label: string; onPress: () => void; filled: boolean; disabled: boolean }) {
+  return (
+    <View style={{ flex: 1 }}>
+      <PillButton label={label} onPress={onPress} variant={filled ? "filled" : "outline"} disabled={disabled} />
+    </View>
   );
 }

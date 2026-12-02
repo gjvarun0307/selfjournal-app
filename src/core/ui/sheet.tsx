@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, type ReactNode } from "react";
+import { useContext, useEffect, useEffectEvent, type ReactNode } from "react";
 import { BackHandler, Pressable, StyleSheet, View } from "react-native";
 import Animated, { Easing, FadeIn, FadeOut, SlideInDown, SlideOutDown } from "react-native-reanimated";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
@@ -39,13 +39,12 @@ export function Sheet({
   const { colors, space, radius } = useTheme();
   // Read the context directly so the sheet still renders without a SafeAreaProvider (0 inset).
   const bottomInset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
+  const close = useEffectEvent(onClose);
 
   useEffect(() => {
     if (!visible) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      closeRef.current();
+      close();
       return true;
     });
     return () => sub.remove();

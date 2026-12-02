@@ -11,6 +11,7 @@ import {
 } from "@/core/notifications/reminder-setting";
 import { expoNotifier } from "@/core/notifications/notifier";
 import type { Notifier, PermissionState } from "@/core/notifications/types";
+import { useChanged } from "@/core/ui/use-changed";
 import { useAppLock } from "@/screens/lock";
 import { useTheme } from "@/theme/use-theme";
 
@@ -87,9 +88,8 @@ export function RemindersScreen({ notifier = expoNotifier }: { notifier?: Notifi
   }, [notifier, host, syncOne]);
 
   // The dialog is its own window above the lock overlay, so it must go when the app locks.
-  useEffect(() => {
-    if (locked) setPickingFor(null);
-  }, [locked]);
+  const lockedNow = useChanged(locked) && locked;
+  if (lockedNow) setPickingFor(null);
 
   const change = async (id: string, next: ReminderSetting) => {
     setValues((v) => ({ ...v, [id]: next }));

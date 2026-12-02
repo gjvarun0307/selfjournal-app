@@ -7,6 +7,7 @@ import { useTheme } from "@/theme/use-theme";
 
 import { PillButton } from "./pill-button";
 import { Sheet } from "./sheet";
+import { useChanged } from "./use-changed";
 
 export const NOT_EMOJI_LINE = "That doesn't look like an emoji. Try your keyboard's 😊 key.";
 
@@ -57,10 +58,13 @@ export function EmojiSheet({
   const [recent, setRecent] = useState<string[]>([]);
 
   // Each opening starts from the current emoji and the latest recents.
-  useEffect(() => {
-    if (!visible) return;
+  const opening = useChanged(visible ? value : null) && visible;
+  if (opening) {
     setDraft(value);
     setNotEmoji(false);
+  }
+  useEffect(() => {
+    if (!visible) return;
     let live = true;
     settings.get(RECENT_KEY).then(
       (raw) => live && setRecent(parseRecent(raw)),
@@ -69,7 +73,7 @@ export function EmojiSheet({
     return () => {
       live = false;
     };
-  }, [visible, value, settings]);
+  }, [visible, settings]);
 
   const onChangeText = (text: string) => {
     // A backspace inside the current emoji (e.g. "✍️" losing its variation selector): keep it whole.
