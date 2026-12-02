@@ -35,6 +35,8 @@ export const withSpring = <T,>(to: T) => to;
 
 // Gesture Handler 3 asks Reanimated whether a config value is a shared value; none are in tests.
 export const isSharedValue = (_value: unknown) => false;
+// Composed gestures (useExclusiveGestures) merge each gesture's Reanimated handler; JS-thread ones have none.
+export const useComposedEventHandler = (_handlers: unknown[]) => undefined;
 
 export const createAnimatedComponent = <C,>(component: C) => component;
 

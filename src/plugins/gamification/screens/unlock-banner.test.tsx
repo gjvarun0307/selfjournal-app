@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, AppState, type AppStateStatus } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 
@@ -11,7 +11,7 @@ import { UnlockBanner } from "./unlock-banner";
 
 let mockLocked = false;
 jest.mock("@/screens/lock", () => ({ useAppLock: () => ({ locked: mockLocked }) }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
+jest.mock("expo-router", () => ({ router: { navigate: jest.fn(), push: jest.fn() } }));
 
 /** A stand-in for the service's celebration buffer: `takeCelebrations` empties it, `notify` is an award landing. */
 const mockBuffer: Celebration[] = [];
@@ -54,6 +54,14 @@ const ui = () => (
 );
 
 let announce: jest.SpyInstance;
+const appStateListeners = new Set<(s: AppStateStatus) => void>();
+const moveApp = (state: AppStateStatus) =>
+  act(async () => {
+    for (const l of [...appStateListeners]) l(state);
+  });
+
+/** The banner's tap and its accessibility "activate" both open it. */
+const tap = () => act(async () => fireGestureHandler(getByGestureTestId("unlock-banner-tap"), []));
 
 beforeEach(() => {
   jest.useFakeTimers();
@@ -62,12 +70,20 @@ beforeEach(() => {
   mockListeners.clear();
   mockTake.mockClear();
   jest.mocked(router.push).mockClear();
+  jest.mocked(router.navigate).mockClear();
+  appStateListeners.clear();
+  jest.spyOn(AppState, "addEventListener").mockImplementation((_t, l) => {
+    const listener = l as (s: AppStateStatus) => void;
+    appStateListeners.add(listener);
+    return { remove: () => appStateListeners.delete(listener) } as unknown as ReturnType<typeof AppState.addEventListener>;
+  });
   jest.mocked(Haptics.selectionAsync).mockClear();
   announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => {});
 });
 afterEach(() => {
   jest.useRealTimers();
   announce.mockRestore();
+  jest.restoreAllMocks();
 });
 
 describe("UnlockBanner", () => {
@@ -108,19 +124,60 @@ describe("UnlockBanner", () => {
     expect(mockBuffer).toHaveLength(0);
   });
 
-  it("an unlock opens the trophy case on tap and dismisses", async () => {
+  it("an unlock opens the trophy case on tap (navigate, never a second push) and dismisses", async () => {
     mockBuffer.push(unlock("First page"));
     await render(ui());
-    await fireEvent.press(screen.getByText("✍️ Bronze · First page"));
-    expect(router.push).toHaveBeenCalledWith("/gamification/trophies");
+    await tap();
+    expect(router.navigate).toHaveBeenCalledWith("/gamification/trophies");
+    expect(router.push).not.toHaveBeenCalled();
     expect(screen.queryByText("✍️ Bronze · First page")).toBeNull();
   });
 
-  it("a level-up opens the Me tab on tap", async () => {
+  it("a level-up opens the Me tab on tap with navigate, so it unwinds to the existing tabs", async () => {
     mockBuffer.push({ kind: "level", level: 3 });
     await render(ui());
-    await fireEvent.press(screen.getByText("⭐ Level 3"));
-    expect(router.push).toHaveBeenCalledWith("/me");
+    await tap();
+    expect(router.navigate).toHaveBeenCalledWith("/me");
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("opens at most once per banner, even if two taps land before it goes", async () => {
+    mockBuffer.push(unlock("First page"));
+    await render(ui());
+    const handler = getByGestureTestId("unlock-banner-tap");
+    const card = screen.getByRole("button", { name: "✍️ Bronze · First page" });
+    await act(async () => {
+      fireGestureHandler(handler, []);
+      fireGestureHandler(handler, []);
+      fireEvent(card, "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+    });
+    expect(router.navigate).toHaveBeenCalledTimes(1);
+  });
+
+  it("is one button labelled with its text, and TalkBack's activate opens it", async () => {
+    mockBuffer.push(unlock("First page"));
+    await render(ui());
+    const card = screen.getByRole("button", { name: "✍️ Bronze · First page" });
+    expect(card.props.accessibilityHint).toBe("Opens the trophy case");
+    await act(async () => {
+      fireEvent(card, "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+    });
+    expect(router.navigate).toHaveBeenCalledWith("/gamification/trophies");
+  });
+
+  it("holds while the app is away (e.g. behind the privacy cover), then gets its full time back", async () => {
+    mockBuffer.push(unlock("One year", "🌅"));
+    await render(ui());
+    await advance(2000);
+    await moveApp("background");
+    await advance(30000);
+    expect(screen.getByText("🌅 Bronze · One year")).toBeTruthy();
+    await moveApp("active");
+    await advance(3999);
+    expect(screen.getByText("🌅 Bronze · One year")).toBeTruthy();
+    expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
+    await advance(1);
+    expect(screen.queryByText("🌅 Bronze · One year")).toBeNull();
   });
 
   it("announces each banner's text and gives one light haptic per banner", async () => {
@@ -165,6 +222,14 @@ describe("UnlockBanner", () => {
     await act(async () => fireGestureHandler(getByGestureTestId("unlock-banner-swipe"), []));
     expect(screen.queryByText("✍️ Bronze · First page")).toBeNull();
     expect(router.push).not.toHaveBeenCalled();
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it("the tap only fires when the fling fails (one Gesture Handler composition, not a separate Pressable)", async () => {
+    mockBuffer.push(unlock("First page"));
+    await render(ui());
+    expect(getByGestureTestId("unlock-banner-tap")).toBeTruthy();
+    expect(getByGestureTestId("unlock-banner-swipe")).toBeTruthy();
   });
 
   it("is Gamification's overlay", () => {
