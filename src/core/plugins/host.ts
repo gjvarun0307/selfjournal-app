@@ -1,9 +1,12 @@
 import { validateEntryTypes } from "@/core/entry-types/validate";
 import type { EntryTypeDefinition } from "@/core/entry-types/types";
+import type { ComponentType } from "react";
+import { validateRewards } from "@/core/rewards/validate";
+import type { RewardSource } from "@/core/rewards/types";
 import { CORE_MIGRATIONS } from "@/core/db/core-migrations";
 import { runMigrations } from "@/core/db/migrations";
 import { scopedSettings } from "@/core/settings/app-settings";
-import type { CoreServices, PluginContext, PluginDefinition } from "./types";
+import type { CoreServices, PluginContext, PluginDefinition, PluginDirectory } from "./types";
 
 export interface PluginHostOptions {
   onError?: (err: unknown, pluginId: string) => void;
@@ -36,11 +39,51 @@ export class PluginHost {
           typeIds.add(t.id);
         }
       }
+      if (d.rewards) validateRewards(d.id, d.rewards);
       this.defs.set(d.id, d);
       this.contexts.set(d.id, this.buildContext(d.id));
     }
     this.onError =
       opts.onError ?? ((err, id) => console.error(`[PluginHost] plugin "${id}" failed to activate`, err));
+  }
+
+  private directory: PluginDirectory = {
+    rewardSources: () => this.rewardSources(),
+    subscribe: (listener) => this.subscribe(listener),
+  };
+
+  private rewardSources(): RewardSource[] {
+    const out: RewardSource[] = [];
+    for (const d of this.defs.values()) {
+      if (!d.rewards) continue;
+      const rewards = d.rewards;
+      out.push({
+        pluginId: d.id,
+        pluginName: d.name,
+        enabled: this.enabled.has(d.id),
+        rewards,
+        measure: () => rewards.measure(this.contextFor(d.id)),
+      });
+    }
+    return out;
+  }
+
+  /** Me screen sections of enabled plugins, by `order` then plugin order. */
+  meSections(): { pluginId: string; order: number; component: ComponentType }[] {
+    return this.enabledIds()
+      .flatMap((id) => {
+        const m = this.defs.get(id)!.meSection;
+        return m ? [{ pluginId: id, order: m.order, component: m.component }] : [];
+      })
+      .sort((x, y) => x.order - y.order);
+  }
+
+  /** Overlays of enabled plugins, in plugin order. */
+  overlays(): { pluginId: string; component: ComponentType }[] {
+    return this.enabledIds().flatMap((id) => {
+      const o = this.defs.get(id)!.overlay;
+      return o ? [{ pluginId: id, component: o }] : [];
+    });
   }
 
   /** The context a plugin receives. Same object on every call for an id. */
@@ -56,6 +99,7 @@ export class PluginHost {
       pluginId: id,
       db,
       media,
+      plugins: this.directory,
       settings: scopedSettings(settings, `plugin.${id}.`),
       bus: {
         on: (type, handler) => {
