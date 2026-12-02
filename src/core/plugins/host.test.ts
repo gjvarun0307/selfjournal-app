@@ -217,6 +217,36 @@ describe("PluginHost", () => {
     expect(activate).toHaveBeenCalledTimes(1);
     expect(cleanup).toHaveBeenCalledTimes(1);
   });
+  it("events emitted during start reach plugins activated later", async () => {
+    const { ctx } = setup();
+    const received = jest.fn();
+    const a: PluginDefinition = {
+      ...plain("a"),
+      activate(c) {
+        void (async () => {
+          await c.db.run("UPDATE plugin_state SET enabled = 1 WHERE id = ?", ["a"]);
+          await c.bus.emit("test.ping", { n: 1 });
+        })();
+      },
+    };
+    const b: PluginDefinition = { ...plain("b"), activate: (c) => c.bus.on("test.ping", received) };
+    // A fresh DB: first launch, so the host awaits a plugin_state insert between the two activations.
+    const host = new PluginHost([a, b], ctx);
+    await host.start();
+    await new Promise((r) => setImmediate(r));
+    expect(received).toHaveBeenCalledWith({ n: 1 });
+  });
+
+  it("emits after start are delivered at once", async () => {
+    const { ctx, bus } = setup();
+    const host = new PluginHost([plain("a")], ctx);
+    await host.start();
+    const h = jest.fn();
+    bus.on("test.ping", h);
+    await host.contextFor("a").bus.emit("test.ping", { n: 2 });
+    expect(h).toHaveBeenCalledWith({ n: 2 });
+  });
+
   describe("entry types", () => {
     const et = (id: string) => ({
       id,
