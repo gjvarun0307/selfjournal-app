@@ -68,9 +68,18 @@ export class PluginHost {
     return out;
   }
 
-  /** Me screen sections of enabled plugins, by `order` then plugin order. */
-  meSections(): { pluginId: string; order: number; component: ComponentType }[] {
-    return this.enabledIds()
+  /**
+   * The given plugins (in plugin order). UI passes `useEnabledPlugins()`'s value: the React Compiler
+   * memoizes calls on `host` (a stable object), so the result must depend on the hook's return value.
+   */
+  private selected(ids: readonly string[]): string[] {
+    const want = new Set(ids);
+    return [...this.defs.keys()].filter((id) => want.has(id));
+  }
+
+  /** Me screen sections of the given (enabled) plugins, by `order` then plugin order. */
+  meSections(ids: readonly string[]): { pluginId: string; order: number; component: ComponentType }[] {
+    return this.selected(ids)
       .flatMap((id) => {
         const m = this.defs.get(id)!.meSection;
         return m ? [{ pluginId: id, order: m.order, component: m.component }] : [];
@@ -78,9 +87,9 @@ export class PluginHost {
       .sort((x, y) => x.order - y.order);
   }
 
-  /** Overlays of enabled plugins, in plugin order. */
-  overlays(): { pluginId: string; component: ComponentType }[] {
-    return this.enabledIds().flatMap((id) => {
+  /** Overlays of the given (enabled) plugins, in plugin order. */
+  overlays(ids: readonly string[]): { pluginId: string; component: ComponentType }[] {
+    return this.selected(ids).flatMap((id) => {
       const o = this.defs.get(id)!.overlay;
       return o ? [{ pluginId: id, component: o }] : [];
     });
@@ -173,9 +182,9 @@ export class PluginHost {
     return [...this.defs.values()];
   }
 
-  /** Entry types of enabled plugins, in plugin order. */
-  entryTypes(): EntryTypeDefinition[] {
-    return this.enabledIds().flatMap((id) => this.defs.get(id)!.entryTypes ?? []);
+  /** Entry types of the given (enabled) plugins, in plugin order. UI passes `useEnabledPlugins()`'s value. */
+  entryTypes(ids: readonly string[]): EntryTypeDefinition[] {
+    return this.selected(ids).flatMap((id) => this.defs.get(id)!.entryTypes ?? []);
   }
 
   /** Looks up a type across all plugins, enabled or not. */

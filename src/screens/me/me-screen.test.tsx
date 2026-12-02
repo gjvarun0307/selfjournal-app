@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { router } from "expo-router";
 
 import { AppProvider, type AppServices } from "@/core/app-provider";
@@ -45,5 +45,16 @@ describe("MeScreen", () => {
     expect(await screen.findByText("Settings")).toBeTruthy();
     expect(screen.queryByText(/Level/)).toBeNull();
     expect(screen.queryByText(/Coming/)).toBeNull();
+  });
+
+  it("follows a live Gamification switch without a restart", async () => {
+    const { host, ui } = await setup();
+    await render(ui());
+    expect(await screen.findByText("Level 1")).toBeTruthy();
+    await act(() => host.setEnabled("gamification", false));
+    expect(screen.queryByText(/Level/)).toBeNull();
+    expect(screen.getByText("Settings")).toBeTruthy();
+    await act(() => host.setEnabled("gamification", true));
+    expect(await screen.findByText("Level 1")).toBeTruthy();
   });
 });

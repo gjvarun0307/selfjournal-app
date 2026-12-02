@@ -36,7 +36,7 @@ A plugin can add XP and achievements with `PluginDefinition.rewards` (`RewardsCo
 ## Me sections and overlays
 - `meSection: { order, component }` puts a section on the Me screen while the plugin is on (sorted by `order`, then plugin order). `component` takes no props; read what it needs from the app hooks.
 - `overlay: Component` renders once above the app, inside the lock gate, while the plugin is on (Gamification's celebration banner). Use it for transient UI; no `Modal`.
-- The host only lists them: `host.meSections()` and `host.overlays()`.
+- The host only lists them: `host.meSections(ids)` and `host.overlays(ids)`, called with `useEnabledPlugins()`'s value (the React Compiler memoizes on that value, so the list follows a plugin's switch).
 
 ## Entry links and the `/journal/edit` contract
 `src/core/entry-links.ts` is the only way another plugin starts a journal entry. Never build `/journal/edit` params by hand.
