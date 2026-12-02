@@ -17,6 +17,8 @@ export class PluginHost {
   private contexts = new Map<string, PluginContext>();
   private listeners = new Set<() => void>();
   private queue: Promise<unknown> = Promise.resolve();
+  /** Set while `start()` runs; resolves once every enabled plugin has activated. */
+  private started: Promise<void> | null = null;
   private onError: (err: unknown, pluginId: string) => void;
 
   constructor(
@@ -68,6 +70,8 @@ export class PluginHost {
           };
         },
         emit: async (type, payload) => {
+          // At boot a plugin's async start-up work can emit before later plugins have subscribed: hold it.
+          if (this.started) await this.started;
           if (!this.enabled.has(id)) return;
           await bus.emit(type, payload);
         },
@@ -87,6 +91,17 @@ export class PluginHost {
   }
 
   private async doStart(): Promise<void> {
+    let release!: () => void;
+    this.started = new Promise((resolve) => (release = resolve));
+    try {
+      await this.activateAll();
+    } finally {
+      this.started = null;
+      release();
+    }
+  }
+
+  private async activateAll(): Promise<void> {
     await runMigrations(this.services.db, CORE_MIGRATIONS);
     for (const d of this.defs.values()) {
       if (d.migrations?.length) await runMigrations(this.services.db, d.migrations);
