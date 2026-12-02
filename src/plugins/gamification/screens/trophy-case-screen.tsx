@@ -54,14 +54,15 @@ function TrophyLine({ trophy, today }: { trophy: TrophyRow; today: DayKey }) {
     <View
       accessible
       accessibilityLabel={label}
-      style={{ flexDirection: "row", gap: space.md, paddingVertical: space.sm, opacity: earned ? 1 : 0.6 }}
+      style={{ flexDirection: "row", gap: space.md, paddingVertical: space.sm }}
     >
-      <Text style={{ fontSize: font.title }}>{trophy.icon}</Text>
+      {/* Locked: only the icon and the tier dot dim, so the text keeps its contrast. */}
+      <Text style={{ fontSize: font.title, opacity: earned ? 1 : 0.6 }}>{trophy.icon}</Text>
       <View style={{ flex: 1, gap: space.xs }}>
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.sm }}>
           <Text style={{ color: colors.text, fontSize: font.body, fontWeight: "600" }}>{trophy.title}</Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
-            <View style={{ width: space.sm, height: space.sm, borderRadius: radius.pill, backgroundColor: colors.tiers[tier] }} />
+            <View style={{ width: space.sm, height: space.sm, borderRadius: radius.pill, backgroundColor: colors.tiers[tier], opacity: earned ? 1 : 0.6 }} />
             <Text style={{ color: colors.textMuted, fontSize: font.small }}>{tierText}</Text>
           </View>
         </View>
@@ -95,10 +96,7 @@ export function TrophyCaseScreen() {
 
   if (!groups) return null;
 
-  const sections: Section[] = groups.map((group) => ({
-    group,
-    data: group.enabled ? group.trophies : group.trophies.filter((t) => t.unlocked),
-  }));
+  const sections: Section[] = groups.map((group) => ({ group, data: group.trophies }));
 
   return (
     <SectionList<TrophyRow, Section>
