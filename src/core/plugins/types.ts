@@ -28,7 +28,7 @@ export interface CoreServices {
 export interface PluginDirectory {
   /** Every plugin with `rewards`, in plugin order, with `enabled`. */
   rewardSources(): RewardSource[];
-  /** Called after any plugin is turned on or off. */
+  /** Called once start has activated every enabled plugin, and after any plugin is turned on or off. */
   subscribe(listener: () => void): () => void;
 }
 

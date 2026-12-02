@@ -52,11 +52,11 @@ CREATE TABLE gamification_progress (plugin_id TEXT NOT NULL, measure TEXT NOT NU
         });
       }
     }
-    // Trophies the history qualifies for: at start, on enable, on return to the app and when a plugin is toggled.
+    // Trophies the history qualifies for: once start has activated every enabled plugin, on return to the app and
+    // when any plugin (Gamification included) is turned on or off. The directory calls `checkAll` for the first and last.
     const checkAll = () => {
       void svc.check();
     };
-    checkAll();
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active") checkAll();
     });
