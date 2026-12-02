@@ -62,13 +62,38 @@ Test data left on the emulator: Alcohol (Oct 19, slip on Nov 25, Recovery remind
 | R-F | Linked rows show date + type (spec §7): migration `recovery:002` (nullable `type_id`), `indexLink` stores the event's `typeId`, the page names the type from the host's registered entry types, date only for rows with no type. | The spec is binding and `journal.entryCreated` already carries `typeId`. | One small migration. Checked on device (#4, #5). |
 | R-G | Kept `/recovery/pick?typeId=` (plan D4) over the spec's `?type=`. | Internal param name, no visible effect, matches core `NewEntryParams`. | None. |
 | R-H | "Write about it" passes no `prompt`. | The slip sheet's lines are supportive statements, not questions; the slip type's own fields are the prompts. | One param. |
+| R-I | Recovery reminder ids are `recovery.<day>.<hhmm>` (final review I1, device #6). | `applyPlan` keeps ids already scheduled, so the id must carry the time for a time change to move alarms; matches Habits' slot ids. | Old `recovery.<day>` alarms are cancelled by the same prefix diff (tested). |
+| R-J | One core `KeyboardForm` (`KeyboardAvoidingView`, padding, header-height offset) wraps the Recovery form, the Habits form and Journal's editor (I2, device #12). | App-wide cause; the smallest fix worked on device, so no native keyboard package. | Add `react-native-keyboard-controller` if a device still hides a field. |
+| R-K | A win total that rounds to zero shows its per-period line ("Each day: ₹120 saved") instead of "₹0 saved" (I3). | Spec §1/§2: never show a 0. | Copy only. |
+| R-L | The Recovery form asks before leaving with unsaved changes (Habits' `usePreventRemove` + `InlineConfirm`) (I4). | Consistent with Habits; a reasonable user expects it. | One extra tap. |
+| R-M | Journal's all-blank rule stays; the `recovery.slip` description now reads "Only if it helps. Write as much or as little as you like." | An empty entry is nothing; "Not now" is the way out. | Copy only. |
 
 ## Deferred findings
 
-*(Placeholder: the controller fills this in after the final whole-branch review.)*
+From the task reviews and the final whole-branch review (`Mn` = final review Minor n). None blocks the merge.
+
+- M1/M2 `PillButton`: no `busy` state (the Habits form's Save lost `accessibilityState.busy`); `icon` typed `string` with a cast (type it `keyof typeof Ionicons.glyphMap`); import order nits.
+- M3 `sheetBehindProps` covers only the forms' ScrollView; TalkBack can reach the fixed Save bar behind an open emoji sheet.
+- M4 Without notification permission, Recovery and Habits sync return before cancelling, so alarms turned off while permission is revoked fire once it comes back, until the next sync. Check permission only before scheduling.
+- M5 Clean-day catch-up edges (see Plan 5 below): marker = last emitted day; `setArchived(true)` drops days owed since the last catch-up; `logSlip`/`removeSlip` can race a running catch-up; removing a slip inside an archived window can emit `cleanDay` for an archived day.
+- M6 `markOpened` always writes and notifies, so each focus reloads every Recovery screen and runs a reminder sync. Skip when the stored day already matches.
+- M7 Slip-line copy: "It's noted." reads clerical; "You're still on your way." could read faintly corrective.
+- M8 Formatting: no singular for counts ("1 nails not bitten", "Each week: 1 bottles not bought"); money groups plain thousands, not lakh style for en-IN; `winLine` can still floor to 0 when a rate is itself under one display unit (e.g. 0.5 a day).
+- M9 Two date styles: form "Mon, 19 Oct" vs cards "Oct 19" (Plan 3's "one date helper module" item).
+- M11 Behaviour page: after Delete the reload can flash "This one couldn't be found."; a failed load leaves a blank page; Fix-a-slip Remove has no busy guard or failure note.
+- M12 Picker tidy-ups: move `behaviourLink` out of `slip-sheet.tsx`; compute `typeName` once per row; limit `/recovery/pick`'s `typeId` to `recovery.*`.
+- M13 Mark a milestone shown before showing its sheet, so a failed write can't show it twice.
+- M14 Form details: the permission prompt appears over the form before navigating; a money win with an empty currency saves without a unit; module-level `lastKey` in `wins-editor.tsx`.
+- M15 Changing a saved win's per (day/week) or kind rewrites its past total (only amounts keep history).
+- M16 Test gaps: two "now" values in `habits/reminders.test.ts`; uninterpolated template literals in `habits/index.test.ts`; one rejecting `readReminderSetting` hides every Reminders section (use `allSettled`); untested `removeSlip` for createdOn ≤ day < startedOn and milestone-after-unarchive; weak fold test and `as never` casts in `recovery/reminders.test.ts`; Journal's real `reminder.sync` wrapper never run in screen tests.
+- M17 `DAY_RE` accepts impossible dates like `2026-02-31`.
+- M18 Returning to the app re-syncs every reminder contributor, including switched-off ones (harmless).
+- Cosmetic: disabled `PillButton` dims to 0.6; win-picker icon size; Habits tab "New habit" is still its own pill; form bottom bars keep their nav-bar inset above the open keyboard (~63 px strip).
+- ESLint is still not configured (R-C).
 
 ## Must do at the start of Plan 5 (Gamification)
 
 - Award at most once. `habit.completed` can repeat for the same `(habitId, day)` and `habit.weeklyGoalReached` for the same `(habitId, weekStart)` after an untick and re-tick (Plan 3 M-7). `recovery.cleanDay` is re-emitted for a day after `recovery.slipRemoved` when that day was already processed. Key awards on those tuples (`(behaviourId, day)` for clean days) and never take XP or stats away, including on `recovery.slip`.
 - Achievements for Recovery milestones should listen to `recovery.milestone` `{ behaviourId, days }`: it fires once per milestone reached on or after the behaviour was added (D7), never for milestones before `createdOn`, independent of whether the milestone sheet was shown.
+- Fix the clean-day catch-up edges (Deferred M5) before Gamification listens to `recovery.cleanDay`: make the marker "processed through yesterday", run `catchUp()` before archiving, run `logSlip`/`removeSlip` through the per-context catch-up chain, and never emit `cleanDay` for a day inside an archived window.
 - Contribute XP rules through the plugin definitions and the bus only; Gamification must not import Habits or Recovery.
