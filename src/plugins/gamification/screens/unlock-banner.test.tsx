@@ -227,7 +227,7 @@ describe("UnlockBanner", () => {
     expect(router.navigate).not.toHaveBeenCalled();
   });
 
-  it("the tap only fires when the fling fails (one Gesture Handler composition, not a separate Pressable)", async () => {
+  it("tap and swipe are both Gesture Handler gestures (no separate Pressable); their exclusivity is checked on device", async () => {
     mockBuffer.push(unlock("First page"));
     await render(ui());
     expect(getByGestureTestId("unlock-banner-tap")).toBeTruthy();

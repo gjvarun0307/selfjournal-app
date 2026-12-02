@@ -270,6 +270,14 @@ describe("check", () => {
     expect(measureF).toHaveBeenCalledTimes(1);
   });
 
+  it("award resolves after the check it queued", async () => {
+    const { host, svc, setCounts, rows } = await setup();
+    setCounts({ count: 1 });
+    const rule = host.contextFor("gamification").plugins.rewardSources().find((s) => s.pluginId === "f")!.rewards.xp[2];
+    await svc.award(rule, "f", { id: "a", day: "2026-12-01" });
+    expect((await rows()).map((r) => r.key)).toContain("unlock:f.one");
+  });
+
   it("an award made while a check is running gets a check of its own", async () => {
     const { host, svc, measureF, setCounts, rows } = await setup();
     let release!: () => void;
