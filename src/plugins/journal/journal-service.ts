@@ -219,6 +219,7 @@ export function createJournalService(
         await ctx.media.commit(tx, change.photoIds);
       });
       await afterCommit(removed);
+      await ctx.bus.emit("journal.entryUpdated", { entryId: id, day: old.day });
       return { ...old, fields, photoIds: [...change.photoIds], updatedAt: ts };
     },
     async remove(id) {
