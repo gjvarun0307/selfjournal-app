@@ -7,13 +7,14 @@ describe("reminderContributors", () => {
   it("lists enabled plugins with a reminder, in tab order", async () => {
     const host = new PluginHost(ALL_PLUGINS, createTestServices(), { onError: jest.fn() });
     await host.start();
-    expect(reminderContributors(host.list(), host.enabledIds()).map((d) => d.id)).toEqual(["journal"]);
+    expect(reminderContributors(host.list(), host.enabledIds()).map((d) => d.id)).toEqual(["journal", "recovery"]);
   });
 
-  it("is empty when Journal is off and nothing else contributes", async () => {
+  it("is empty when every contributing plugin is off", async () => {
     const host = new PluginHost(ALL_PLUGINS, createTestServices(), { onError: jest.fn() });
     await host.start();
     await host.setEnabled("journal", false);
+    await host.setEnabled("recovery", false);
     expect(reminderContributors(host.list(), host.enabledIds())).toEqual([]);
   });
 });
