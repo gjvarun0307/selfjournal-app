@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { DatePickerDialog, Host } from "@expo/ui/jetpack-compose";
 import { router } from "expo-router";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { useEnabledPlugins, usePluginContext } from "@/core/app-provider";
@@ -12,6 +12,7 @@ import { newEntryHref } from "@/core/entry-links";
 import { dayFromDialog, localNoon, utcMidnight } from "@/core/ui/date-dialog";
 import { PillButton } from "@/core/ui/pill-button";
 import { Sheet } from "@/core/ui/sheet";
+import { useChanged } from "@/core/ui/use-changed";
 import { useAppLock } from "@/screens/lock";
 import { useTheme } from "@/theme/use-theme";
 
@@ -50,16 +51,16 @@ export function SlipSheet({ behaviour: b, visible, onClose }: { behaviour: Behav
   const busyRef = useRef(false);
 
   // Each opening starts again at "Which day?" with today chosen.
-  useEffect(() => {
-    if (!visible) return;
+  const opening = useChanged(visible ? today : null) && visible;
+  if (opening) {
     setDay(today);
     setLogged(null);
     setFailed(false);
-  }, [visible, today]);
+  }
 
-  useEffect(() => {
-    if (locked || !visible) setPicking(false);
-  }, [locked, visible]);
+  const hidden = locked || !visible;
+  const hiding = useChanged(hidden) && hidden;
+  if (hiding) setPicking(false);
 
   const pick = (date: Date) => {
     setPicking(false);
