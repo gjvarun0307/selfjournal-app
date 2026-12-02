@@ -60,6 +60,7 @@ Plans run task-by-task with `superpowers:subagent-driven-development`; progress 
 - Decrypted media only ever exists as in-memory `data:` URIs shown through `<MediaImage>` (expo-image `cachePolicy="none"`). Never write decrypted bytes to disk. Picker/manipulator temp files are deleted right after import.
 - `typedRoutes`: after adding a route file, start Metro once (it regenerates `.expo/types/router.d.ts`), then run `tsc`. Until then `tsc` fails on `router.push` to the new route.
 - `EventBus.emit` awaits every handler. Recovery emits `recovery.*` from inside its serialized chain and Gamification emits `gamification.*` from inside its queue, so a handler of those must never await a chained Recovery method, `gamificationSettled()` or queued Gamification work (deadlock): enqueue and return.
+- The React Compiler is on (`experiments.reactCompiler`): it memoizes on stable objects like `host` or a service. UI that reads mutable host/service state during render must use a hook's return value (e.g. `host.meSections(useEnabledPlugins())`), never call a hook only to re-render and drop its result. Jest doesn't run the compiler, so tests won't catch it.
 - Gamification awards are queued: in tests, `await gamificationSettled()` before reading `gamification_awards`.
 - Migration ids are `<owner>:NNN` (`core:001`, `habits:001`). Never edit an applied migration; add a new one.
 
