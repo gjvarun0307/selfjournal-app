@@ -3,10 +3,11 @@ import { useEffect, useRef } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import type { DayKey } from "@/core/days/days";
+import { PillButton } from "@/core/ui/pill-button";
 import { useTheme } from "@/theme/use-theme";
 
 import type { Habit } from "../types";
-import { Sheet } from "./sheet";
+import { Sheet } from "@/core/ui/sheet";
 
 /** Everything the sheet shows after a tick on the Habits tab. */
 export interface TickMoment {
@@ -61,30 +62,6 @@ export function TickSheet({
     </View>
   );
 
-  const button = (label: string, onPress: () => void, filled: boolean) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        flex: 1,
-        minHeight: space.xxl + space.lg,
-        alignItems: "center",
-        justifyContent: "center",
-        paddingHorizontal: space.lg,
-        borderRadius: radius.pill,
-        backgroundColor: filled ? colors.accent : colors.surface,
-        borderWidth: filled ? 0 : 1,
-        borderColor: colors.border,
-        transform: [{ scale: pressed ? 0.97 : 1 }],
-      })}
-    >
-      <Text style={{ color: filled ? colors.accentText : colors.text, fontSize: font.body, fontWeight: "600" }}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-
   const body = moment ? (
     <>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
@@ -102,8 +79,12 @@ export function TickSheet({
             {moment.question}
           </Text>
           <View style={{ flexDirection: "row", gap: space.md, marginTop: space.sm }}>
-            {button("Not now", onClose, false)}
-            {button("Write about it", () => onWrite(moment), true)}
+            <View style={{ flex: 1 }}>
+              <PillButton label="Not now" onPress={onClose} variant="outline" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <PillButton label="Write about it" onPress={() => onWrite(moment)} />
+            </View>
           </View>
         </>
       ) : null}

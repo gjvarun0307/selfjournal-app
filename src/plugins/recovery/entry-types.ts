@@ -14,11 +14,12 @@ export const recoveryEntryTypes: EntryTypeDefinition[] = [
     titleField: "about",
     card: { variant: "note", tint: "sand" },
     templateId: "note",
+    startRoute: "/recovery/pick",
   },
   {
     id: "recovery.slip",
     name: "Slip reflection",
-    description: "Only if it helps. You can leave any of it blank.",
+    description: "Only if it helps. Write as much or as little as you like.",
     icon: "leaf",
     fields: [
       { key: "happened", label: "What happened", kind: "longText" },
@@ -27,5 +28,6 @@ export const recoveryEntryTypes: EntryTypeDefinition[] = [
     photos: false,
     card: { variant: "note", tint: "lilac" },
     templateId: "slip",
+    startRoute: "/recovery/pick",
   },
 ];

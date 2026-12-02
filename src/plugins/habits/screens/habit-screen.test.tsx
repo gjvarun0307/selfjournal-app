@@ -186,7 +186,7 @@ describe("HabitScreen", () => {
     await fireEvent.press(screen.getByLabelText("Mark done"));
 
     expect(await habits.checkDays(h.id, "2026-11-01", TODAY)).toEqual(["2026-11-09"]);
-    expect(await screen.findByLabelText("November 9, done")).toBeTruthy();
+    expect(await screen.findByLabelText("November 9, done", { includeHiddenElements: true })).toBeTruthy();
     expect(screen.getByLabelText("Unmark")).toBeTruthy();
     expect(screen.queryByText(/first one/)).toBeNull();
   });

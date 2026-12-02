@@ -1,5 +1,5 @@
-import { ReminderSettingsScreen } from "@/plugins/journal/screens/reminder-settings-screen";
+import { RemindersScreen } from "@/screens/settings/reminders-screen";
 
 export default function RemindersRoute() {
-  return <ReminderSettingsScreen />;
+  return <RemindersScreen />;
 }

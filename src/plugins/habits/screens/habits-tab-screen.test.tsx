@@ -240,6 +240,22 @@ describe("HabitsTabScreen: the tick moment", () => {
     expect(rowNames()).toEqual(["Teeth"]);
   });
 
+  it("hides the list from screen readers while the tick sheet is open", async () => {
+    at(21);
+    const { add, view } = await setup();
+    await add("Piano", "🎹");
+    await view();
+    const list = () => screen.getByTestId("habits-list", { includeHiddenElements: true });
+    expect(list().props.importantForAccessibility).toBe("auto");
+
+    await fireEvent.press(await screen.findByLabelText("Mark Piano done"));
+    await screen.findByText("🎹 Piano · done today");
+    expect(list().props.importantForAccessibility).toBe("no-hide-descendants");
+
+    await fireEvent.press(screen.getByLabelText("Not now"));
+    expect(list().props.importantForAccessibility).toBe("auto");
+  });
+
   it("two quick presses on the circle check once and show one sheet", async () => {
     at(21);
     const { add, habits, view } = await setup();

@@ -404,6 +404,14 @@ describe("HabitFormScreen: lock and leaving", () => {
     expect(mockDispatch).toHaveBeenCalledWith(BACK);
   });
 
+  it("the fields and the bottom bar sit inside the keyboard-avoiding form", async () => {
+    const { form } = await setup();
+    await render(form({ kind: "new" }));
+    const root = within(await screen.findByTestId("keyboard-form"));
+    expect(root.getByLabelText("Why it matters to you")).toBeTruthy();
+    expect(root.getByText("Start this habit")).toBeTruthy();
+  });
+
   it("leaving without changes doesn't ask", async () => {
     const { form } = await setup();
     await render(form({ kind: "new" }));
@@ -419,6 +427,7 @@ describe("HabitFormScreen: lock and leaving", () => {
     await fireEvent.changeText(await screen.findByLabelText("Name"), "Piano");
     await fireEvent.press(screen.getByLabelText("Change emoji"));
     expect(screen.getByLabelText("Emoji")).toBeTruthy();
+    expect(screen.getByLabelText("Use 🌱")).toBeTruthy(); // the Habits starter shortcuts
     await fireEvent.press(screen.getByLabelText("Use this"));
     await attemptLeave();
     expect(screen.getByText("Leave without saving?")).toBeTruthy();

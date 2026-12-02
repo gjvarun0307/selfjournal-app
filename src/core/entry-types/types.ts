@@ -18,7 +18,10 @@ export interface EntryTypeDefinition {
   titleField?: string; // key of a "text" field used as the card title
   card: { variant: CardVariant; tint: CardTint };
   templateId: string; // canvas template id, used in Plan 7
-  /** Creation starts at this route (pushed with `{ day }`) instead of Journal's editor. */
+  /**
+   * Creation starts at this route instead of Journal's editor. It is pushed with `{ day, typeId }`, so one
+   * route can start several types; a route that serves only one type may ignore `typeId`.
+   */
   startRoute?: string;
 }
 export type EntryFieldValue = string | number | null;
