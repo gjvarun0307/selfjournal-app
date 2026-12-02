@@ -5,7 +5,7 @@ import type { DayKey } from "@/core/days/days";
 import { shortDate } from "@/core/days/format";
 import { useTheme } from "@/theme/use-theme";
 
-import { formatDayCount, formatWin } from "../format";
+import { formatDayCount, winLine } from "../format";
 import { milestoneLabel } from "../messages";
 import { reachedMilestones } from "../milestones";
 import type { WinTotal } from "../recovery-service";
@@ -52,7 +52,7 @@ export function BehaviourCard({ behaviour: b, totals, today }: { behaviour: Beha
         <View style={{ gap: space.xs, marginTop: space.xs }}>
           {b.wins.map((w) => (
             <Text key={w.id} style={{ color: colors.text, fontSize: font.body }}>
-              {formatWin(w.kind, totalOf.get(w.id) ?? 0, w.unit, w.object)}
+              {winLine(w, totalOf.get(w.id) ?? 0)}
             </Text>
           ))}
         </View>

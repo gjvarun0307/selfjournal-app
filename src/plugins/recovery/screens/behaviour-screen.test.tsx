@@ -114,6 +114,17 @@ describe("BehaviourScreen", () => {
     expect(everything()).not.toMatch(/clean day|streak|missed/i);
   });
 
+  it("never shows a 0: wins with nothing built up yet show what they add each day", async () => {
+    const { svc, view } = await setup();
+    const b = await svc.create(alcohol({ startedOn: "2026-12-01" }));
+    await svc.logSlip(b.id, "2026-12-01");
+    await view(b.id);
+
+    expect(await screen.findByText("Each day: ₹100 saved")).toBeTruthy();
+    expect(screen.getByText("Each day: 2 hours back")).toBeTruthy();
+    expect(everything()).not.toMatch(/₹0|0 minutes/);
+  });
+
   it("marks Recovery opened today", async () => {
     const { svc, view } = await setup();
     const b = await svc.create(alcohol());
