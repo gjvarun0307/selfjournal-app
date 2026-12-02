@@ -1,6 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { DatePickerDialog, Host } from "@expo/ui/jetpack-compose";
-import { router } from "expo-router";
+import { router, useNavigation, usePreventRemove } from "expo-router";
 import { useContext, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
@@ -13,6 +13,7 @@ import { askOnce, readReminderSetting } from "@/core/notifications/reminder-sett
 import type { Notifier } from "@/core/notifications/types";
 import { dayFromDialog, localNoon, utcMidnight } from "@/core/ui/date-dialog";
 import { EmojiSheet } from "@/core/ui/emoji-sheet";
+import { InlineConfirm } from "@/core/ui/inline-confirm";
 import { PillButton } from "@/core/ui/pill-button";
 import { sheetBehindProps } from "@/core/ui/sheet";
 import { useAppLock } from "@/screens/lock";
@@ -28,6 +29,9 @@ import { WinsEditor, draftFromSuggestion, draftFromWin, parseAmount, toWinInput,
 
 export const NAME_NEEDED = "Give it a name.";
 export const SAVE_FAILED = "That didn't save just now. Please try again.";
+export const LEAVE_MESSAGE = "Leave without saving?";
+
+type LeaveAction = Parameters<NonNullable<Parameters<typeof usePreventRemove>[1]>>[0]["data"]["action"];
 
 const MAX_NAME = 40;
 const DEFAULT_EMOJI = "🌿";
@@ -150,6 +154,7 @@ function BehaviourForm({
   const today = useToday();
   const bottomInset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
   const input = useInputStyle();
+  const navigation = useNavigation();
 
   const [values, setValues] = useState(initial);
   const [checked, setChecked] = useState(false);
@@ -157,7 +162,16 @@ function BehaviourForm({
   const [saveFailed, setSaveFailed] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [pickingDate, setPickingDate] = useState(false);
+  const [leaveAction, setLeaveAction] = useState<LeaveAction | null>(null);
+  // Saved or left: nothing left to protect, so the guard must let the next navigation through.
+  const [done, setDone] = useState(false);
   const savingRef = useRef(false);
+
+  const changed = JSON.stringify(toInput(values)) !== JSON.stringify(toInput(initial));
+  const disablePrevention = usePreventRemove(!done && changed, ({ data }) => {
+    // A save in flight finishes by navigating itself; ignore back presses meanwhile.
+    if (!savingRef.current) setLeaveAction(data.action);
+  });
 
   // The date dialog is its own window above the lock overlay, so it goes when the app locks.
   useEffect(() => {
@@ -199,12 +213,16 @@ function BehaviourForm({
     try {
       if (editId) {
         await recovery.update(editId, toInput(values));
+        setDone(true);
+        disablePrevention();
         router.back();
         return;
       }
       const first = (await recovery.list({ includeArchived: true })).length === 0;
       const created = await recovery.create(toInput(values));
       if (first) await askAboutReminders();
+      setDone(true);
+      disablePrevention();
       router.replace(`/recovery/${created.id}`);
     } catch (e) {
       console.warn("[Recovery] couldn't save the behaviour", e);
@@ -212,6 +230,13 @@ function BehaviourForm({
       setSaving(false);
       setSaveFailed(true);
     }
+  };
+
+  const leave = () => {
+    if (!leaveAction) return;
+    setDone(true);
+    disablePrevention();
+    navigation.dispatch(leaveAction);
   };
 
   const nameMissing = checked && values.name.trim() === "";
@@ -339,12 +364,24 @@ function BehaviourForm({
           borderTopColor: colors.border,
         }}
       >
-        {saveFailed ? (
-          <Text accessibilityLiveRegion="polite" style={{ color: colors.textMuted, fontSize: font.small }}>
-            {SAVE_FAILED}
-          </Text>
-        ) : null}
-        <PillButton label="Save" onPress={save} disabled={saving} />
+        {leaveAction ? (
+          <InlineConfirm
+            message={LEAVE_MESSAGE}
+            confirmLabel="Leave"
+            cancelLabel="Keep editing"
+            onConfirm={leave}
+            onCancel={() => setLeaveAction(null)}
+          />
+        ) : (
+          <>
+            {saveFailed ? (
+              <Text accessibilityLiveRegion="polite" style={{ color: colors.textMuted, fontSize: font.small }}>
+                {SAVE_FAILED}
+              </Text>
+            ) : null}
+            <PillButton label="Save" onPress={save} disabled={saving} />
+          </>
+        )}
       </View>
 
       {pickingDate && !locked ? (
