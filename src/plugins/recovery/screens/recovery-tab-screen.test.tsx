@@ -101,6 +101,16 @@ describe("RecoveryTabScreen: cards", () => {
     expect(everything()).not.toMatch(/clean|slip|streak|missed/i);
   });
 
+  it("never shows a 0: a win with nothing built up yet shows what it adds each day", async () => {
+    const { svc, view } = await setup();
+    const b = await svc.create(alcohol("2026-12-01"));
+    await svc.logSlip(b.id, "2026-12-01");
+    await view();
+
+    expect(await screen.findByText("Each day: ₹100 saved")).toBeTruthy();
+    expect(everything()).not.toMatch(/₹0/);
+  });
+
   it("opens the behaviour's page when a card is tapped", async () => {
     const { svc, view } = await setup();
     const b = await svc.create(alcohol("2026-11-01"));

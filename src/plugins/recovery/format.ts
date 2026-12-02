@@ -1,4 +1,4 @@
-import type { WinKind } from "./types";
+import type { Win, WinKind } from "./types";
 
 /** 4300 -> "4,300". */
 function grouped(n: number): string {
@@ -38,6 +38,27 @@ export function formatWin(kind: WinKind, total: number, unit: string, object: st
     case "count":
       return words(String(Math.floor(total)), unit, object);
   }
+}
+
+/** True when `formatWin` would show this total as a zero. */
+function showsZero(kind: WinKind, total: number, unit: string): boolean {
+  switch (kind) {
+    case "money":
+      return Math.round(total) === 0;
+    case "time":
+      return Math.round(unit === "minutes" ? total : total * 60) === 0;
+    case "count":
+      return Math.floor(total) === 0;
+  }
+}
+
+/**
+ * A win on the card and page: its running total, or, while that would show as a zero, what it adds each
+ * day or week at its newest amount ("Each day: ₹120 saved"). Never a "0" (design §1).
+ */
+export function winLine(w: Pick<Win, "kind" | "unit" | "object" | "per" | "rates">, total: number): string {
+  if (!showsZero(w.kind, total, w.unit)) return formatWin(w.kind, total, w.unit, w.object);
+  return `Each ${w.per}: ${formatWin(w.kind, w.rates.at(-1)?.amount ?? 0, w.unit, w.object)}`;
 }
 
 /** "1 day", "44 days". */

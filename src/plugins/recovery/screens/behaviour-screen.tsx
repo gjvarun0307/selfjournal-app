@@ -14,7 +14,7 @@ import { PillButton } from "@/core/ui/pill-button";
 import { sheetBehindProps } from "@/core/ui/sheet";
 import { useTheme } from "@/theme/use-theme";
 
-import { formatWin } from "../format";
+import { winLine } from "../format";
 import type { LinkedEntry, WinTotal } from "../recovery-service";
 import type { Behaviour, History } from "../types";
 import { useRecovery, useRecoveryVersion } from "../use-recovery";
@@ -205,7 +205,7 @@ export function BehaviourScreen({ id }: { id: string }) {
             {heading("Wins")}
             {b.wins.map((w) => (
               <Text key={w.id} style={{ color: colors.text, fontSize: font.body }}>
-                {formatWin(w.kind, totalOf.get(w.id) ?? 0, w.unit, w.object)}
+                {winLine(w, totalOf.get(w.id) ?? 0)}
               </Text>
             ))}
           </View>
