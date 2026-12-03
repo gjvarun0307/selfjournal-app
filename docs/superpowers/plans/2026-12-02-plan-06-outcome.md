@@ -1,8 +1,8 @@
 # Plan 6 (Life stats): outcome and handoff
 
-*Completed 2026-12-02 on branch `plan-06-lifestats` (not merged, not pushed). The final whole-branch review has not run yet.*
+*Completed 2026-12-02 on branch `plan-06-lifestats` (not merged, not pushed). The final whole-branch review ran (Opus): no Critical; its fix wave (`90bf437`, `8658305`) was re-reviewed clean.*
 
-**Status:** all 9 tasks done (commits `7883b14..eb8bc6e`, Task 9's `5c4ddd5`, the K1 fix `5a98ea9` and this `docs:` update). 820 tests pass (99 suites), `tsc` is clean and `npx expo lint` reports 0 problems. Task 9's on-device checks on the Android emulator (`Medium_Phone`, emulator-5554, dev build rebuilt for `react-native-svg`, Metro on 8082): all 8 brief checks pass. The Task 7 keyboard check that jest couldn't cover failed at first (a sheet's bottom ~210 px stayed under the soft keyboard, K1). Task 9's fix round 1 fixed it in `src/core/ui/sheet.tsx`, and it **passes** on re-check (see "Sheet and the soft keyboard").
+**Status:** all 9 tasks done (commits `7883b14..eb8bc6e`, Task 9's `5c4ddd5`, the K1 fix `5a98ea9` the `docs:` updates and the final-review fix wave `90bf437..8658305`). 826 tests pass (99 suites), `tsc` is clean and `npx expo lint` reports 0 problems. Task 9's on-device checks on the Android emulator (`Medium_Phone`, emulator-5554, dev build rebuilt for `react-native-svg`, Metro on 8082): all 8 brief checks pass. The Task 7 keyboard check that jest couldn't cover failed at first (a sheet's bottom ~210 px stayed under the soft keyboard, K1). Task 9's fix round 1 fixed it in `src/core/ui/sheet.tsx`, and it **passes** on re-check (see "Sheet and the soft keyboard").
 
 **Waiting on the user:** the numbers checkpoint below (§5 of the spec). Most numbers are one constant in `src/plugins/lifestats/numbers.ts`. The three point values are the exception: they are literals in each plugin's own `lifestats.ts` (plugins can't import Life stats), and `POINTS` in `numbers.ts` only mirrors them, pinned by `src/plugins/index.test.ts`. Changing a point value means editing that plugin's `lifestats.ts` and `POINTS` together.
 
