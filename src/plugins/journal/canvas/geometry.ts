@@ -24,6 +24,20 @@ export function rotatedBounds(t: Transform): Rect {
   return { x: cx - w / 2, y: cy - h / 2, w, h };
 }
 
+/** The topmost shown item whose rotated bounds hold the point (page units), if any. */
+export function itemAt<T extends Transform & { z: number; hidden: boolean }>(
+  items: T[],
+  p: { x: number; y: number },
+): T | undefined {
+  let top: T | undefined;
+  for (const i of items) {
+    if (i.hidden || (top && top.z >= i.z)) continue;
+    const b = rotatedBounds(i);
+    if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) top = i;
+  }
+  return top;
+}
+
 export function fullyInside(t: Transform, r: Rect): boolean {
   const b = rotatedBounds(t);
   const e = 1e-9;

@@ -164,8 +164,6 @@ export function FrameNode({
   name,
   selected,
   live,
-  pan,
-  resize,
   paperTap,
   onSelect,
 }: {
@@ -175,13 +173,12 @@ export function FrameNode({
   name: string | undefined;
   selected: boolean;
   live: Live;
-  pan: PanGesture | undefined;
-  resize: PanGesture | undefined;
   paperTap: TapGesture;
   onSelect: () => void;
 }) {
   const { font } = useTheme();
   // Empty space inside the frame and its label (just above it) select the frame; items sit above both.
+  // Once selected, the frame's FrameSurface (drawn above the items) takes its drags.
   const tap = useTapGesture({
     runOnJS: true,
     testID: `canvas-tap-frame-${frame.entryId}`,
@@ -211,13 +208,63 @@ export function FrameNode({
       }}
     />
   );
-  const touchable = <GestureDetector gesture={tap}>{hit}</GestureDetector>;
 
   return (
     <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, animated]}>
       {node}
-      {pan ? <GestureDetector gesture={pan}>{touchable}</GestureDetector> : touchable}
-      {resize ? <ResizeKnob frame={frame} pagePx={pagePx} live={live} resize={resize} /> : null}
+      <GestureDetector gesture={tap}>{hit}</GestureDetector>
+    </Animated.View>
+  );
+}
+
+/**
+ * The selected frame's drag surface and resize knob, drawn above every item so a drag that starts on
+ * an item inside the frame moves the frame (Gesture Handler stops at the first view that is hit). A tap
+ * on it reports the page point, so the item under the finger can still be picked.
+ */
+export function FrameSurface({
+  frame,
+  pagePx,
+  live,
+  pan,
+  resize,
+  paperTap,
+  onTapAt,
+}: {
+  frame: CanvasFrame;
+  pagePx: number;
+  live: Live;
+  pan: PanGesture;
+  resize: PanGesture;
+  paperTap: TapGesture;
+  onTapAt: (p: { x: number; y: number }) => void;
+}) {
+  const { font } = useTheme();
+  const left = frame.x * pagePx;
+  // Like the frame's own hit area, the surface takes in the label strip above the frame.
+  const top = frame.y * pagePx - font.small;
+  const tap = useTapGesture({
+    runOnJS: true,
+    testID: "canvas-tap-frame-surface",
+    block: paperTap,
+    onActivate: (e) => onTapAt({ x: (left + e.x) / pagePx, y: (top + e.y) / pagePx }),
+  });
+  const animated = useAnimatedStyle(() => ({
+    transform: [{ translateX: live.dx.get() }, { translateY: live.dy.get() }],
+  }));
+  return (
+    <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, animated]}>
+      <GestureDetector gesture={pan}>
+        <GestureDetector gesture={tap}>
+          {/* TalkBack reaches the frame and its items through their own views; this is for fingers only. */}
+          <View
+            testID="canvas-frame-surface"
+            importantForAccessibility="no"
+            style={{ position: "absolute", left, top, width: frame.w * pagePx, height: frame.h * pagePx + font.small }}
+          />
+        </GestureDetector>
+      </GestureDetector>
+      <ResizeKnob frame={frame} pagePx={pagePx} live={live} resize={resize} />
     </Animated.View>
   );
 }
@@ -252,6 +299,7 @@ function ResizeKnob({ frame, pagePx, live, resize }: { frame: CanvasFrame; pageP
       />
       <GestureDetector gesture={resize}>
         <Animated.View
+          testID="canvas-frame-knob"
           accessibilityLabel="Resize the frame"
           style={[
             {

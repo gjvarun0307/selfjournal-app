@@ -6,6 +6,7 @@ import {
   contentBottom,
   freeSpot,
   fullyInside,
+  itemAt,
   newFramePosition,
   pageHeight,
   rotatedBounds,
@@ -137,5 +138,30 @@ describe("contentBottom / pageHeight", () => {
   it("pads half a viewport", () => {
     expect(pageHeight(0.3, 2)).toBe(2);
     expect(pageHeight(3, 2)).toBe(4);
+  });
+});
+
+describe("itemAt", () => {
+  const item = (id: string, z: number, o: Partial<Transform> = {}, hidden = false) => ({ ...t(o), id, z, hidden });
+
+  it("returns the topmost item under the point", () => {
+    const lower = item("lower", 1, { x: 0.1, y: 0.1 });
+    const upper = item("upper", 2, { x: 0.15, y: 0.1 });
+    expect(itemAt([upper, lower], { x: 0.2, y: 0.15 })?.id).toBe("upper");
+    expect(itemAt([lower, upper], { x: 0.12, y: 0.15 })?.id).toBe("lower");
+  });
+
+  it("uses the rotated bounds", () => {
+    // 0.2 x 0.1 at (0.1, 0.1), turned 90°: its bounds run y 0.05..0.25, x 0.15..0.25.
+    const turned = item("turned", 1, { x: 0.1, y: 0.1, rotation: 90 });
+    expect(itemAt([turned], { x: 0.2, y: 0.07 })?.id).toBe("turned");
+    expect(itemAt([turned], { x: 0.12, y: 0.15 })).toBeUndefined();
+  });
+
+  it("skips hidden items and finds nothing on empty paper", () => {
+    const hidden = item("hidden", 5, { x: 0.1, y: 0.1 }, true);
+    const shown = item("shown", 1, { x: 0.1, y: 0.1 });
+    expect(itemAt([hidden, shown], { x: 0.15, y: 0.15 })?.id).toBe("shown");
+    expect(itemAt([shown], { x: 0.8, y: 0.8 })).toBeUndefined();
   });
 });
