@@ -65,6 +65,10 @@ describe("clampItem", () => {
     expect(clampItem(t({ rotation: 270 })).rotation).toBe(-90);
     expect(clampItem(t({ rotation: -180 })).rotation).toBe(180);
   });
+  it("normalises a full negative turn to +0, never -0", () => {
+    expect(Object.is(clampItem(t({ rotation: -360 })).rotation, 0)).toBe(true);
+    expect(Object.is(clampItem(t({ rotation: -0 })).rotation, 0)).toBe(true);
+  });
 });
 
 describe("clampFrame", () => {

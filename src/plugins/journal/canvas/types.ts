@@ -42,6 +42,7 @@ export interface CanvasFrame extends Rect {
   entryId: string;
   day: DayKey;
   sized: boolean;
+  /** The entry's `createdAt` (not when the frame was made): frames are listed in this order. */
   createdAt: number;
 }
 
