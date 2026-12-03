@@ -1,0 +1,129 @@
+import { PixelRatio, Text, View, type LayoutChangeEvent } from "react-native";
+
+import { MediaImage } from "@/core/media/media-image";
+import { useTheme } from "@/theme/use-theme";
+import type { JournalEntry } from "../../journal-service";
+import { LinkChips } from "../../screens/link-chip";
+import { Rating } from "../../screens/rating";
+import { FONT } from "../text-size";
+import type { CanvasItem } from "../types";
+
+/** The stored value of a field item as text, or null when the field is empty. */
+function fieldText(entry: JournalEntry | undefined, source: string | null): string | null {
+  const v = source ? entry?.fields[source] : undefined;
+  if (v === undefined || v === null || v === "") return null;
+  return String(v);
+}
+
+/** Thumb below this many device pixels of width, full above. */
+const THUMB_MAX_PX = 400;
+
+/**
+ * One canvas item, positioned on a page `widthPx` wide. Text kinds have automatic height and report it
+ * (in page units) through `onTextHeight`.
+ */
+export function CanvasItemView({
+  item,
+  entry,
+  widthPx,
+  onTextHeight,
+}: {
+  item: CanvasItem;
+  entry?: JournalEntry;
+  widthPx: number;
+  onTextHeight?: (id: string, h: number) => void;
+}) {
+  const { colors, radius } = useTheme();
+  const pad = 0.02 * widthPx;
+  const box = {
+    position: "absolute" as const,
+    left: item.x * widthPx,
+    top: item.y * widthPx,
+    width: item.w * widthPx,
+    transform: [{ rotate: `${item.rotation}deg` }],
+  };
+  const fixed = { ...box, height: item.h * widthPx };
+  const reportHeight = (e: LayoutChangeEvent) => onTextHeight?.(item.id, e.nativeEvent.layout.height / widthPx);
+  const fontSize = (item.font ?? FONT.note) * widthPx;
+
+  const slip = (text: string, tint: string | undefined) => (
+    <View
+      testID={`canvas-item-${item.id}`}
+      onLayout={reportHeight}
+      style={{
+        ...box,
+        padding: pad,
+        borderRadius: radius.sm,
+        backgroundColor: tint ?? colors.surface,
+      }}
+    >
+      <Text style={{ color: colors.text, fontSize }}>{text}</Text>
+    </View>
+  );
+
+  switch (item.kind) {
+    case "field": {
+      const role = item.style.role ?? "note";
+      if (role === "rating") {
+        const raw = entry && item.source ? entry.fields[item.source] : undefined;
+        if (typeof raw !== "number") return null;
+        return (
+          <View testID={`canvas-item-${item.id}`} style={fixed}>
+            <Rating value={raw} />
+          </View>
+        );
+      }
+      const text = fieldText(entry, item.source);
+      if (text === null) return null;
+      if (role === "title") {
+        return (
+          <View testID={`canvas-item-${item.id}`} onLayout={reportHeight} style={box}>
+            <Text style={{ color: colors.canvas.ink, fontSize, fontWeight: "700" }}>{text}</Text>
+          </View>
+        );
+      }
+      if (role === "tag") {
+        return (
+          <View testID={`canvas-item-${item.id}`} onLayout={reportHeight} style={box}>
+            <Text
+              style={{
+                alignSelf: "flex-start",
+                color: colors.text,
+                fontSize,
+                backgroundColor: colors.surfaceAlt,
+                borderRadius: radius.pill,
+                paddingHorizontal: pad,
+              }}
+            >
+              {text}
+            </Text>
+          </View>
+        );
+      }
+      return slip(text, item.style.tint ? colors.tints[item.style.tint] : undefined);
+    }
+    case "text":
+      return slip(item.body ?? "", item.style.tint ? colors.tints[item.style.tint] : undefined);
+    case "photo":
+    case "photo_day": {
+      if (!item.source) return null;
+      const matPx = item.style.mat === false ? 0 : 0.012 * widthPx;
+      const size = item.w * widthPx * PixelRatio.get() > THUMB_MAX_PX ? "full" : "thumb";
+      return (
+        <View
+          testID={`canvas-item-${item.id}`}
+          style={{ ...fixed, padding: matPx, backgroundColor: matPx ? colors.canvas.mat : undefined, borderRadius: radius.sm }}
+        >
+          <MediaImage id={item.source} size={size} style={{ width: "100%", height: "100%", aspectRatio: undefined }} />
+        </View>
+      );
+    }
+    case "links":
+      if (!entry || entry.links.length === 0) return null;
+      return (
+        <View testID={`canvas-item-${item.id}`} style={fixed}>
+          <LinkChips links={entry.links} />
+        </View>
+      );
+  }
+}
