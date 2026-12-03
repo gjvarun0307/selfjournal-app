@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Keyboard, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 
 import { usePluginContext } from "@/core/app-provider";
 import { useToday } from "@/core/days/use-today";
@@ -19,7 +19,7 @@ import { useLifeStats, useLifeStatsVersion } from "../use-lifestats";
 export const SAVE_FAILED = "Couldn't save that. Try again.";
 export const FOOTNOTE = "Stats settle a little each day, so they show the last few weeks. They never go below rank 1.";
 const NAME_MAX = 20;
-const SHORTCUTS = ["💪", "🧠", "🛠️", "🌿", "❤️", "🎯", "📚", "🌙"];
+const SHORTCUTS = ["💪", "🧠", "🛠️", "🌿", "💛", "🎯", "📚", "🌙"];
 const DEFAULT_EMOJI = "⭐";
 
 type EmojiFor = "edit" | "new" | null;
@@ -138,7 +138,10 @@ export function LifeStatsScreen() {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Emoji ${value}, change`}
-      onPress={() => setEmojiFor(which)}
+      onPress={() => {
+        Keyboard.dismiss();
+        setEmojiFor(which);
+      }}
       style={({ pressed }) => ({ ...input, alignSelf: "flex-start", opacity: pressed ? 0.8 : 1 })}
     >
       <Text style={{ fontSize: font.title }}>{value}</Text>

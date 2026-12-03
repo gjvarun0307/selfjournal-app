@@ -73,7 +73,7 @@ export function Sheet({
   const close = useEffectEvent(onClose);
   const rootRef = useRef<ComponentRef<typeof View>>(null);
   const [frame, setFrame] = useState<WindowFrame | null>(null);
-  // Starts from the keyboard already on screen (a sheet opened while a field has focus).
+  // Read once at mount: the keyboard already on screen (a sheet mounted while a field has focus). The listeners below track it from then on.
   const [keyboardTop, setKeyboardTop] = useState<number | null>(() => Keyboard.metrics()?.screenY ?? null);
 
   useEffect(() => {
@@ -163,7 +163,7 @@ export function Sheet({
             style={{ flexShrink: 1 }}
             contentContainerStyle={{
               paddingHorizontal: space.xl,
-            paddingTop: space.md,
+              paddingTop: space.md,
               paddingBottom: space.xl + (insetBottom ? bottomInset : 0),
               gap: space.md,
             }}

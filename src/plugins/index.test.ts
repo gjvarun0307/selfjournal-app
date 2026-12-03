@@ -215,4 +215,21 @@ describe("Life stats actions", () => {
     expect(keys).toContain("unlock:lifestats.rank-up");
     expect(keys).not.toContain("unlock:lifestats.well-rounded");
   });
+
+  it("removing the only rank-1 stat unlocks Well rounded once Gamification rechecks", async () => {
+    const { services, svc } = await start();
+    for (const stat of ["discipline", "body", "mind", "heart"]) {
+      for (let d = 1; d <= 6; d++) {
+        await services.db.run(
+          "INSERT INTO lifestats_gains (key, stat_id, day, points, created_at) VALUES (?, ?, ?, 30, 0)",
+          [`k${d}`, stat, `2026-12-0${d}`],
+        );
+      }
+    }
+    await svc.remove("craft");
+    await lifestatsSettled();
+    await gamificationSettled();
+    const keys = (await services.db.all<{ key: string }>("SELECT key FROM gamification_awards")).map((r) => r.key);
+    expect(keys).toContain("unlock:lifestats.well-rounded");
+  });
 });

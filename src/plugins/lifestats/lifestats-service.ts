@@ -177,6 +177,12 @@ export function createLifeStatsService(
     await ctx.bus.emit("lifestats.changed", { statIds, day });
   }
 
+  /** Which stats count changed (a stat removed, restored or added), so "Well rounded" is rechecked. After the commit, inside the queue. */
+  async function changedStat(id: string): Promise<void> {
+    notify();
+    await ctx.bus.emit("lifestats.changed", { statIds: [id], day: today() });
+  }
+
   async function runSync(): Promise<void> {
     const targets: StatTarget[] = [];
     for (const source of ctx.plugins.lifeStatsSources()) {
@@ -259,12 +265,14 @@ export function createLifeStatsService(
             [id, clean, cleanE, (last?.p ?? -1) + 1, now()],
           );
         });
+        await changedStat(id);
         return id;
       });
     },
 
     remove(id) {
       return write(async () => {
+        let done = false;
         await db.transaction(async (tx) => {
           const row = await tx.first<{ removed_at: number | null }>(
             "SELECT removed_at FROM lifestats_stats WHERE id = ?",
@@ -274,12 +282,15 @@ export function createLifeStatsService(
           if (row.removed_at !== null) return;
           if ((await shownCount(tx)) - 1 < MIN_STATS) throw new StatCountError(`At least ${MIN_STATS} stats`);
           await tx.run("UPDATE lifestats_stats SET removed_at = ? WHERE id = ?", [now(), id]);
+          done = true;
         });
+        if (done) await changedStat(id);
       });
     },
 
     restore(id) {
       return write(async () => {
+        let done = false;
         await db.transaction(async (tx) => {
           const row = await tx.first<{ removed_at: number | null }>(
             "SELECT removed_at FROM lifestats_stats WHERE id = ?",
@@ -289,7 +300,9 @@ export function createLifeStatsService(
           if (row.removed_at === null) return;
           if ((await shownCount(tx)) + 1 > MAX_STATS) throw new StatCountError(`At most ${MAX_STATS} stats`);
           await tx.run("UPDATE lifestats_stats SET removed_at = NULL WHERE id = ?", [id]);
+          done = true;
         });
+        if (done) await changedStat(id);
       });
     },
 
