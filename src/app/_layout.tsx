@@ -71,6 +71,7 @@ function RootStack() {
           <Stack.Screen name="recovery/pick" options={{ title: "Which one?" }} />
           <Stack.Screen name="gamification/trophies" options={{ title: "Trophy case" }} />
           <Stack.Screen name="lifestats/index" options={{ title: "Life stats" }} />
+          <Stack.Screen name="lifestats/feeds" options={{ title: "What feeds each stat" }} />
         </Stack.Protected>
         <Stack.Protected guard={!onboarded}>
           <Stack.Screen name="onboarding" options={{ headerShown: false }} />

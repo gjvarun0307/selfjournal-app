@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 
@@ -168,6 +169,7 @@ export function LifeStatsScreen() {
             </Pressable>
           ))}
           {canAdd ? <PillButton label="Add a stat" variant="outline" onPress={openAdd} /> : null}
+          <PillButton label="What feeds each stat" variant="outline" onPress={() => router.push("/lifestats/feeds")} />
           <Text style={{ color: colors.textMuted, fontSize: font.small, lineHeight: font.small * 1.4 }}>{FOOTNOTE}</Text>
         </ScrollView>
       </View>

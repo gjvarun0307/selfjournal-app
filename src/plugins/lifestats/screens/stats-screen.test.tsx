@@ -115,3 +115,12 @@ describe("LifeStatsScreen", () => {
     await waitFor(() => expect(screen.queryByLabelText("Name")).toBeNull());
   });
 });
+
+describe("LifeStatsScreen feeds row", () => {
+  it("opens What feeds each stat", async () => {
+    await setup();
+    await fireEvent.press(await screen.findByText("What feeds each stat"));
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    expect(require("expo-router").router.push).toHaveBeenCalledWith("/lifestats/feeds");
+  });
+});
