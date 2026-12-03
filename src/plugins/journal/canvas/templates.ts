@@ -31,6 +31,11 @@ export interface ArrangeInput {
 const MIN_HEIGHT = 0.25;
 const GAP = 0.03;
 const DEFAULT_ASPECT = 4 / 3;
+/** D6: a measured height counts only at the width it was measured at. */
+function sameWidth(m: { w: number; h: number } | undefined, w: number): m is { w: number; h: number } {
+  return m !== undefined && Math.abs(m.w - w) < 0.001;
+}
+
 const PHOTO_TILTS = [-3, 2, -2, 3, -1, 2.5];
 const SLIP_TILTS = [-1.5, 1.5];
 
@@ -123,7 +128,7 @@ export function arrange(templateId: string, input: ArrangeInput): { height: numb
       rotation = SLIP_TILTS[noteCount++ % SLIP_TILTS.length];
     }
     const m = measured[itemKey("field", f.key)];
-    if (m) h = m.h;
+    if (sameWidth(m, w)) h = m.h;
     items.push({ kind: "field", source: f.key, x, y, w, h, rotation, font, style });
     return y + h;
   }
@@ -155,7 +160,7 @@ export function arrange(templateId: string, input: ArrangeInput): { height: numb
     const text = entry.links.map((l) => `${l.emoji} ${l.label}`).join("  ");
     let h = estimateTextHeight(text, inner, FONT.links, true);
     const m = measured[itemKey("links", "")];
-    if (m) h = m.h;
+    if (sameWidth(m, inner)) h = m.h;
     items.push({ kind: "links", source: "", x: x0, y, w: inner, h, rotation: 0, font: FONT.links, style: { role: "links" } });
     return y + h;
   }
@@ -231,7 +236,8 @@ export function arrange(templateId: string, input: ArrangeInput): { height: numb
       break;
     }
     default: {
-      for (const f of fields) y = stack([f], y);
+      y = stack(titles, y);
+      for (const f of fields) if (f.role !== "title") y = stack([f], y);
       y = photoRows(photos, y, 2) + GAP;
       links(y);
     }

@@ -203,6 +203,34 @@ describe("arrange details", () => {
     ]);
   });
 
+  it("ignores a measured height taken at another width", () => {
+    const base = arrange("day", input("day"));
+    const est = base.items.find((p) => p.source === "text")!;
+    const measured = { [itemKey("field", "text")]: { w: est.w + 0.05, h: est.h + 0.2 } };
+    const after = arrange("day", input("day", { measured }));
+    expect(after.items.find((p) => p.source === "text")!.h).toBe(est.h);
+    expect(after.height).toBe(base.height);
+    const links = arrange("win", input("win")).items.find((p) => p.kind === "links")!;
+    const wrongLinks = { [itemKey("links", "")]: { w: links.w / 2, h: links.h + 0.2 } };
+    expect(arrange("win", input("win", { measured: wrongLinks })).items.find((p) => p.kind === "links")!.h).toBe(links.h);
+  });
+
+  it("puts the title first in the fallback layout, then the other fields in order", () => {
+    const type: EntryTypeDefinition = {
+      ...types.other,
+      fields: [
+        { key: "body", label: "Body", kind: "longText" },
+        { key: "count", label: "Count", kind: "number" },
+        { key: "name", label: "Name", kind: "text" },
+      ],
+    };
+    const entry: JournalEntry = { ...entryFor("other"), fields: { body: "Some words", count: 2, name: "Thing" }, photoIds: [] };
+    const { items } = arrange("unknown-template", { entry, type, frameW: FRAME_W, measured: {}, photoAspect: {} });
+    expect(items.map((p) => p.source)).toEqual(["name", "body", "count"]);
+    expect(items[0].y).toBeLessThan(items[1].y);
+    expect(items[1].y).toBeLessThan(items[2].y);
+  });
+
   it("skips empty values and legacy keys in linkedSources", () => {
     const entry = { ...entryFor("game"), fields: { game: "G", hours: 0, rating: 0, remember: "", legacy: "x" }, photoIds: [] };
     expect(linkedSources(entry, types.game)).toEqual([{ kind: "field", source: "game" }]);
