@@ -384,4 +384,36 @@ describe("PluginHost", () => {
       expect(() => new PluginHost([{ ...plain("a"), rewards: bad }], ctx)).toThrow(/a\./);
     });
   });
+
+  describe("life stats", () => {
+    const stats = (over: object = {}) => ({
+      actions: [{ id: "a.tick", event: "x" as never, points: 10, target: () => "t", key: () => "k", day: () => "2026-01-01" as never }],
+      targets: async (c: { pluginId: string }) => [{ actionId: "a.tick", id: c.pluginId, label: "L", emoji: "🌱" }],
+      ...over,
+    });
+
+    it("lifeStatsSources lists plugins with lifeStats and follows setEnabled", async () => {
+      const { ctx } = setup();
+      const host = new PluginHost([{ ...plain("a"), lifeStats: stats() }, plain("b")], ctx);
+      await host.start();
+      const dir = host.contextFor("b").plugins;
+      expect(dir.lifeStatsSources().map((s) => [s.pluginId, s.pluginName, s.enabled])).toEqual([["a", "a", true]]);
+      await host.setEnabled("a", false);
+      expect(dir.lifeStatsSources().map((s) => s.enabled)).toEqual([false]);
+    });
+
+    it("source targets() runs with that plugin's own context", async () => {
+      const { ctx } = setup();
+      const host = new PluginHost([{ ...plain("a"), lifeStats: stats() }], ctx);
+      await host.start();
+      const t = await host.contextFor("a").plugins.lifeStatsSources()[0].targets();
+      expect(t.map((x) => x.id)).toEqual(["a"]);
+    });
+
+    it("the constructor throws on invalid lifeStats", () => {
+      const { ctx } = setup();
+      const bad = stats({ actions: [{ id: "b.tick", event: "x" as never, points: 1, target: () => "", key: () => "", day: () => "2026-01-01" as never }] });
+      expect(() => new PluginHost([{ ...plain("a"), lifeStats: bad }], ctx)).toThrow(/a\./);
+    });
+  });
 });

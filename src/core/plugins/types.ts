@@ -8,6 +8,7 @@ import type { MediaStore } from "@/core/media/types";
 import type { ReminderSetting } from "@/core/notifications/reminder-setting";
 import type { ComponentType } from "react";
 import type { RewardSource, RewardsContribution } from "@/core/rewards/types";
+import type { LifeStatsContribution, LifeStatsSource } from "@/core/lifestats/types";
 import type { TabRoute } from "./tab-routes";
 
 /** Event bus as a plugin sees it: the host owns the subscriptions and drops them when the plugin is turned off. */
@@ -28,6 +29,8 @@ export interface CoreServices {
 export interface PluginDirectory {
   /** Every plugin with `rewards`, in plugin order, with `enabled`. */
   rewardSources(): RewardSource[];
+  /** Every plugin with `lifeStats`, in plugin order, with `enabled`. */
+  lifeStatsSources(): LifeStatsSource[];
   /** Called once start has activated every enabled plugin, and after any plugin is turned on or off. */
   subscribe(listener: () => void): () => void;
 }
@@ -71,6 +74,8 @@ export interface PluginDefinition {
   reminder?: ReminderContribution;
   /** XP rules and achievements. Ids must be `<pluginId>.<name>`. */
   rewards?: RewardsContribution;
+  /** Stat actions Life stats can turn into points. Ids must be `<pluginId>.<name>`. */
+  lifeStats?: LifeStatsContribution;
   /** A section on the Me screen while the plugin is on; sorted by `order`. */
   meSection?: { order: number; component: ComponentType };
   /** Rendered above the app (inside the lock gate) while the plugin is on. */

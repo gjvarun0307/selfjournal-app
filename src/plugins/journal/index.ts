@@ -5,6 +5,7 @@ import type { EntryLink } from "@/core/entry-links";
 import { journalEntryTypes } from "./entry-types";
 import { expoNotifier } from "@/core/notifications/notifier";
 import { relabelEntryLinks } from "./journal-service";
+import { journalLifeStats } from "./lifestats";
 import { journalRewards } from "./rewards";
 import { DEFAULT_REMINDER, REMINDER_ID, syncReminder } from "./reminder";
 
@@ -25,6 +26,7 @@ export const journalPlugin: PluginDefinition = {
   tab: { route: "index", title: "Journal", icon: "book", order: 10 },
   entryTypes: journalEntryTypes,
   rewards: journalRewards,
+  lifeStats: journalLifeStats,
   reminder: {
     title: "Journal",
     note: "A gentle nudge to check in each day",
