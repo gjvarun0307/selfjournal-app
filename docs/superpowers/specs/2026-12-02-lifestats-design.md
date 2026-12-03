@@ -100,7 +100,7 @@ In `src/core/lifestats/types.ts`:
 ### 6.4 Gains, decay, ranks
 - Table `lifestats_gains (key, stat_id, day, points, created_at)`, primary key `(key, stat_id)` with `key = "<actionId>:<action key>"`: at most once per action per stat. Insert-or-ignore.
 - On an action's event (while on): look up its mapped, shown stats; insert one row per stat for the event's day. Untick, slip, entry deleted: nothing happens.
-- `points(stat, today) = Σ_day min(Σ gains that day, 30) × 0.97^(today − day)` over the last 400 days (older rows weigh < 0.0001%). Pure function in `src/plugins/lifestats/points.ts`, unit-tested with the §5 scenarios.
+- `points(stat, today) = Σ_day min(Σ gains that day, 30) × 0.97^(today − day)` over the last 400 days (older rows weigh about 0.0005%). Pure function in `src/plugins/lifestats/points.ts`, unit-tested with the §5 scenarios.
 - `rank(points)`: highest rank whose threshold ≤ points; never below 1. Progress within a rank = share of the way to the next threshold (rank 5: full).
 - Event `lifestats.changed { statIds, day }` after a gain commits (for the Me section and Gamification).
 

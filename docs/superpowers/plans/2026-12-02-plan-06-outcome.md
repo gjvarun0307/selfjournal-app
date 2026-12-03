@@ -4,7 +4,7 @@
 
 **Status:** all 9 tasks done (commits `7883b14..eb8bc6e`, Task 9's `5c4ddd5`, the K1 fix `5a98ea9` and this `docs:` update). 820 tests pass (99 suites), `tsc` is clean and `npx expo lint` reports 0 problems. Task 9's on-device checks on the Android emulator (`Medium_Phone`, emulator-5554, dev build rebuilt for `react-native-svg`, Metro on 8082): all 8 brief checks pass. The Task 7 keyboard check that jest couldn't cover failed at first (a sheet's bottom ~210 px stayed under the soft keyboard, K1). Task 9's fix round 1 fixed it in `src/core/ui/sheet.tsx`, and it **passes** on re-check (see "Sheet and the soft keyboard").
 
-**Waiting on the user:** the numbers checkpoint below (§5 of the spec). Every number is one constant in `src/plugins/lifestats/numbers.ts`, so a change is a one-line edit.
+**Waiting on the user:** the numbers checkpoint below (§5 of the spec). Most numbers are one constant in `src/plugins/lifestats/numbers.ts`. The three point values are the exception: they are literals in each plugin's own `lifestats.ts` (plugins can't import Life stats), and `POINTS` in `numbers.ts` only mirrors them, pinned by `src/plugins/index.test.ts`. Changing a point value means editing that plugin's `lifestats.ts` and `POINTS` together.
 
 ## What was built beyond the plan
 
@@ -36,7 +36,7 @@ Run on 2026-12-02 on emulator-5554. `npx expo prebuild --clean` and `npx expo ru
 - Add a stat sheet (new stat name focused): **Add** cut off at the keyboard's edge; `sheet-scroll` again ended at 1727. The panel didn't scroll (its box was too tall, not too short).
 - Root cause: RN's `KeyboardAvoidingView` pads by `frame.y + frame.height − keyboard.screenY`, but `frame` comes from `onLayout` (relative to its parent, so `y` is 0 here) while `screenY` is a window coordinate. The sheet starts under the stack header at window y 210, so the padding came out 210 short (2190 − 1517 = 673 instead of 2400 − 1517 = 883). On a tab screen the sheet starts at y 231 and ends above the tab bar at 2208, so a fixed `keyboardVerticalOffset` would be wrong for one or the other.
 
-**The fix:** the Sheet measures its own root in the window (`measureInWindow` on layout) and pads the panel by `keyboardOverlap(frame, keyboardTop) = max(0, frame.top + frame.height − keyboardTop)`, with the keyboard's top from `keyboardDidShow`/`keyboardDidHide` (and `Keyboard.metrics()` when a sheet opens while the keyboard is already up). `KeyboardForm` keeps its `KeyboardAvoidingView` with the header height as `keyboardVerticalOffset`, which is right for a form screen's root but not for a sheet that may sit anywhere. Unit tests pin `keyboardOverlap` for the stack and tab geometry seen on the device.
+**The fix:** the Sheet measures its own root in the window (`measureInWindow` on layout) and pads the panel by `keyboardOverlap(frame, keyboardTop) = max(0, frame.top + frame.height − keyboardTop)`, with the keyboard's top from `keyboardDidShow`/`keyboardDidHide` (and `Keyboard.metrics()`, read once when the sheet mounts while the keyboard is already up; the listeners track it from then on). `KeyboardForm` keeps its `KeyboardAvoidingView` with the header height as `keyboardVerticalOffset`, which is right for a form screen's root but not for a sheet that may sit anywhere. Unit tests pin `keyboardOverlap` for the stack and tab geometry seen on the device.
 
 **Re-check (keyboard top 1517 in every case):**
 
@@ -52,7 +52,7 @@ Also re-checked: the emoji sheet opened from the edit-stat sheet **while the key
 Other things seen on device:
 - Metro logs a third require cycle at boot, the same shape as Gamification's (M9 in Plan 5): `app-provider → plugins/index → lifestats/index → screens/me-section → use-lifestats → app-provider`. Harmless while the imports are used only inside render or hooks.
 - With six stats a 0.2-rank difference (10 points) is hard to see in the hexagon; the rows' bars show it clearly.
-- The shared emoji sheet's starter row includes ❤️ (red). Life stats' own default is 💛; the starter list is core's.
+- The emoji shortcuts on the Life stats page included ❤️ (red); fixed in the final review wave (now 💛). The default was already 💛.
 - The emulator data now holds: PIN 2468, habit "Go for a walk" (Mind), five shown stats (Discipline, Mind, Kindness 🌿, Craft, Play ⭐; Body removed during the re-check), two Journal entries today.
 
 ## Decisions made in the plan
@@ -87,7 +87,7 @@ From the task reviews (minor, not fixed):
 - T4-m1 (an invisible U+FE0F literal in `habits/lifestats.ts:133`; write it as an escape), m2 (skin-toned or compound emoji fall through to the word match), m3 (`archived_at = 1` in a test), m4 (Journal test passes `{}` as `ctx`). Also "Jest did not exit" once on `src/plugins/index` run alone; not reproduced with `--detectOpenHandles`, probably older.
 - T5-m1 (no `measure` test excluding a removed stat or taking the min across several stats), m2 (the host test doesn't assert rank-five absent).
 - T6-m1 (**a11y**: the Me card's Pressable label "Life stats, open" probably hides the chart's and rows' rank labels from TalkBack; for the final review), m2 (4-axis side labels about 1.6 px past the box), m3 (the axis-count test only checks it doesn't throw), m4 (fewer than 3 stats draws a degenerate chart; the section renders nothing until the first load), m5 (a test hard-codes the 5 defaults).
-- T7: no tests for the failure path, the busy guard, the 20-character cap or nested Back; the add sheet isn't opened in the lock test; a redundant `run(async …)` wrapper; a stale `editing` snapshot while the sheet is open (seen on device: text typed and then abandoned by closing the sheet was still in the field when the same stat's sheet opened again); `sheet.tsx` has unrelated reformatted lines; T7-m1 the handle-to-content gap is now sm + md (was md). The keyboard padding is the device check above.
+- T7: no tests for the failure path, the busy guard, the 20-character cap or nested Back; the add sheet isn't opened in the lock test; a redundant `run(async …)` wrapper; `sheet.tsx` has unrelated reformatted lines; T7-m1 the handle-to-content gap is now sm + md (was md). The keyboard padding is the device check above.
 - T8-m1 (an intent for a stat removed while its save is pending never clears), m2 (a failed save with two queued saves flickers or keeps the first change), m3 (the toggle doesn't enforce the cap itself; the disabled Switch does), m4 (a shadowed `live`); no tests for the in-flight ignore or a failed save; the empty state shows only the intro line; `shownIds` is O(n²) in the chip loop.
 
 From Task 9's device run:
@@ -97,17 +97,17 @@ From Task 9's device run:
 
 ## Numbers checkpoint (for the user to sign off)
 
-These are the spec's §5 numbers, as they are in `src/plugins/lifestats/numbers.ts`:
+These are the spec's §5 numbers. The point rows live in each plugin's `lifestats.ts` (mirrored by `POINTS` in `numbers.ts`); the rest are constants in `src/plugins/lifestats/numbers.ts`:
 
 | What | Value | Constant |
 |---|---|---|
-| A habit ticked (any day) | 10 points to each stat it feeds | `POINTS.habitTick = 10` |
-| A clean day in recovery (per behaviour) | 10 points | `POINTS.cleanDay = 10` |
-| A journal entry written | 5 points | `POINTS.journalEntry = 5` |
+| A habit ticked (any day) | 10 points to each stat it feeds | `points: 10` in `src/plugins/habits/lifestats.ts` (+ `POINTS.habitTick`) |
+| A clean day in recovery (per behaviour) | 10 points | `points: 10` in `src/plugins/recovery/lifestats.ts` (+ `POINTS.cleanDay`) |
+| A journal entry written | 5 points | `points: 5` in `src/plugins/journal/lifestats.ts` (+ `POINTS.journalEntry`) |
 | Most a stat can gain in one day | 30 points (more that day adds nothing to that stat) | `DAILY_CAP = 30` |
 | How fast a stat settles | keeps 97% a day (about 3% a day; half-life about 23 days) | `KEEP = 0.97` |
 | Ranks | rank 1 from 0, rank 2 at 50, rank 3 at 150, rank 4 at 300, rank 5 at 500 points | `RANK_THRESHOLDS = [0, 50, 150, 300, 500]` |
-| How far back points count | 400 days (older ones weigh less than 0.0001%) | `WINDOW_DAYS = 400` |
+| How far back points count | 400 days (older ones weigh about 0.0005%) | `WINDOW_DAYS = 400` |
 | Stats one action can feed | 0 to 2, each gets the full points | `MAX_STATS_PER_TARGET = 2` |
 | Stats shown | 3 to 6 (5 to start) | `MIN_STATS = 3`, `MAX_STATS = 6` |
 
@@ -141,3 +141,20 @@ The spec's own estimates hold (daily habit 6 / 20 / ~2½ months; 4 a week 9 days
 - Sheets with text fields now sit above the keyboard anywhere (K1 fix). Plan 7's sheets (sticker tray, templates) get this for free; don't nest a vertical ScrollView in a Sheet.
 - Life stats emits `lifestats.changed { statIds, day }` from inside its queue: a handler must enqueue and return (CLAUDE.md gotcha). Gamification already rechecks on it.
 - `gamification.unlocked { achievementId, pluginId, tier, day }` remains the hook for achievement stickers; Life stats' rank trophies (Rank up, Well rounded, Rank five, All-rounder) now fire it too.
+
+## Final review fix wave
+
+Findings from the whole-branch review, fixed in place. Device checks on emulator-5554 (Metro 8082).
+
+- **F1** Decay-window figure: 0.97^400 is about 5.1e-6, so "about 0.0005%" (outcome doc and spec). Done.
+- **F2** Point values live as literals in each plugin's `lifestats.ts`; `POINTS` only mirrors them (`src/plugins/index.test.ts` pins both). The "one-line edit" claim, the checkpoint table rows and CLAUDE.md's `src/plugins/lifestats/` entry now say so. No code change.
+- **F3** The Life stats emoji shortcuts had a red heart; now 💛 (`stats-screen.tsx`). A test checks that 💛 is offered and ❤️ is not. The outcome note that blamed core's starter list is corrected. On device the shortcut row shows 💛.
+- **F4** Me card: the whole-card button is gone. Heading is a header, the chart and each row keep their rank labels, and a separate "Open Life stats" row at the foot (like Gamification's trophy-case row) opens `/lifestats`. Tests cover the header role, the labels and navigation. On device: heading, chart label, row labels and the button are separate nodes, and the button opens the Life stats screen.
+- **F5** The emoji button calls `Keyboard.dismiss()` first. Test spies on it. On device: with the keyboard up in the name field, tapping the emoji button hides the keyboard (`mInputShown=false`) and "Use this" is fully on screen.
+- **F6** `remove`, `restore` and `add` emit `lifestats.changed { statIds: [id], day }` after the commit, inside the queue (nothing is emitted for a no-op remove or restore). Service tests cover all three plus the no-op cases, and a host test in `src/plugins/index.test.ts` shows removing the only rank-1 stat leads to the `lifestats.well-rounded` unlock after `gamificationSettled()`.
+- **F8** `sheet.tsx`: mis-indented `paddingTop` fixed.
+- **F9** `sheet.tsx` comment and this doc: the keyboard top is read once when the sheet mounts; the listeners track it afterwards.
+- **F11** Re-checked on device: typed extra text in a stat's edit sheet, closed it with the backdrop (and again with Back), reopened the same stat: the field showed the original name both times. Not reproducible, so the T7 note was removed.
+- **T4-m1** `src/plugins/habits/lifestats.ts`: the invisible U+FE0F in the regex is now the escape `\uFE0F`; behaviour unchanged, habits tests pass.
+
+**Parked:** F7, the fix-slips sheet's Done button sits at the end of the sheet's scroll (Back and the backdrop still close it). F10, no host test for the upgrade boot (ordering verified by reasoning).
