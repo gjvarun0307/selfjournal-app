@@ -6,18 +6,28 @@ import { FlatList, Pressable, Text, View } from "react-native";
 import { useHost, usePluginContext } from "@/core/app-provider";
 import { useAppLock } from "@/screens/lock";
 import { useTheme } from "@/theme/use-theme";
-import { dayLabel, shiftDay, type DayKey } from "@/core/days/days";
+import { dayLabel, isDayKey, shiftDay, type DayKey } from "@/core/days/days";
 import type { JournalEntry } from "../journal-service";
 import { expoNotifier } from "@/core/notifications/notifier";
 import { askOnce } from "@/core/notifications/reminder-setting";
 import { syncReminder } from "../reminder";
 import { useJournal } from "../use-journal";
 import { useToday } from "@/core/days/use-today";
+import { useChanged } from "@/core/ui/use-changed";
+import { useCanvas } from "../canvas/use-canvas";
+import { CanvasEditor } from "../canvas/screens/canvas-editor";
 import { EntryCard } from "./entry-card";
 
 export const EMPTY_DAY_COPY = "Nothing here yet. Add whatever's on your mind.";
 
-export function JournalDayScreen() {
+/** The route's day if it is a valid day before today; null follows today. */
+function pastDay(day: string | undefined, today: DayKey): DayKey | null {
+  return day !== undefined && isDayKey(day) && day < today ? day : null;
+}
+
+type JournalView = "cards" | "canvas";
+
+export function JournalDayScreen({ initialDay }: { initialDay?: DayKey }) {
   const { colors, space, radius, font } = useTheme();
   const host = useHost();
   const journal = useJournal();
@@ -35,8 +45,32 @@ export function JournalDayScreen() {
       .catch((e) => console.warn("Reminder permission", e));
   }, [ctx, locked, withSystemPrompt]);
   // null = follow today, so the screen moves on when the date rolls over.
-  const [picked, setPicked] = useState<DayKey | null>(null);
+  const [picked, setPicked] = useState<DayKey | null>(() => pastDay(initialDay, today));
+  // A day from the route (e.g. a link from another screen): a valid past day shows, anything else follows today.
+  if (useChanged(initialDay) && initialDay !== undefined && isDayKey(initialDay)) {
+    setPicked(pastDay(initialDay, today));
+  }
   const day = picked ?? today;
+
+  // The saved view; Cards until it loads.
+  const canvasService = useCanvas();
+  const [view, setViewState] = useState<JournalView>("cards");
+  useEffect(() => {
+    let live = true;
+    const load = () => {
+      canvasService.view().then(
+        (v) => live && setViewState(v),
+        () => undefined,
+      );
+    };
+    load();
+    const unsubscribe = canvasService.subscribe(load);
+    return () => {
+      live = false;
+      unsubscribe();
+    };
+  }, [canvasService]);
+  const inCanvas = view === "canvas";
   const [loaded, setLoaded] = useState<{ day: DayKey; entries: JournalEntry[] } | null>(null);
 
   useEffect(() => {
@@ -82,6 +116,30 @@ export function JournalDayScreen() {
         </Text>
         {navButton("Next day", "chevron-forward", () => goTo(shiftDay(day, 1)), onToday)}
         <View style={{ flex: 1 }} />
+        <View style={{ flexDirection: "row", backgroundColor: colors.surfaceAlt, borderRadius: radius.pill, padding: space.xs }}>
+          {(["cards", "canvas"] as const).map((v) => (
+            <Pressable
+              key={v}
+              accessibilityRole="tab"
+              accessibilityLabel={v === "cards" ? "Cards" : "Canvas"}
+              accessibilityState={{ selected: view === v }}
+              onPress={() => {
+                setViewState(v);
+                canvasService.setView(v).catch((e) => console.warn("[Journal] could not save the view", e));
+              }}
+              style={{
+                paddingHorizontal: space.md,
+                paddingVertical: space.sm,
+                borderRadius: radius.pill,
+                backgroundColor: view === v ? colors.accent : undefined,
+              }}
+            >
+              <Text style={{ color: view === v ? colors.accentText : colors.text, fontSize: font.small }}>
+                {v === "cards" ? "Cards" : "Canvas"}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
         {!onToday ? (
           <Pressable
             accessibilityRole="button"
@@ -99,40 +157,46 @@ export function JournalDayScreen() {
         ) : null}
       </View>
 
-      <FlatList
-        style={{ flex: 1 }}
-        data={entries ?? []}
-        keyExtractor={(e) => e.id}
-        contentContainerStyle={{ padding: space.lg, gap: space.md, flexGrow: 1 }}
-        renderItem={({ item }) => <EntryCard entry={item} type={host.entryType(item.typeId)} onPress={() => router.push({ pathname: "/journal/[id]", params: { id: item.id } })} />}
-        ListEmptyComponent={
-          entries ? (
-            <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: space.xl }}>
-              <Text style={{ color: colors.textMuted, fontSize: font.body, textAlign: "center" }}>{EMPTY_DAY_COPY}</Text>
-            </View>
-          ) : undefined
-        }
-      />
+      {inCanvas ? (
+        <CanvasEditor day={day} />
+      ) : (
+        <>
+            <FlatList
+              style={{ flex: 1 }}
+              data={entries ?? []}
+              keyExtractor={(e) => e.id}
+              contentContainerStyle={{ padding: space.lg, gap: space.md, flexGrow: 1 }}
+              renderItem={({ item }) => <EntryCard entry={item} type={host.entryType(item.typeId)} onPress={() => router.push({ pathname: "/journal/[id]", params: { id: item.id } })} />}
+              ListEmptyComponent={
+                entries ? (
+                  <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: space.xl }}>
+                    <Text style={{ color: colors.textMuted, fontSize: font.body, textAlign: "center" }}>{EMPTY_DAY_COPY}</Text>
+                  </View>
+                ) : undefined
+              }
+            />
 
-      <View style={{ padding: space.lg }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Add entry"
-          onPress={() => router.push({ pathname: "/journal/new", params: { day } })}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: space.sm,
-            paddingVertical: space.md,
-            borderRadius: radius.pill,
-            backgroundColor: colors.accent,
-          }}
-        >
-          <Ionicons name="add" size={space.xl} color={colors.accentText} />
-          <Text style={{ color: colors.accentText, fontSize: font.body, fontWeight: "600" }}>Add entry</Text>
-        </Pressable>
-      </View>
+            <View style={{ padding: space.lg }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Add entry"
+                onPress={() => router.push({ pathname: "/journal/new", params: { day } })}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: space.sm,
+                  paddingVertical: space.md,
+                  borderRadius: radius.pill,
+                  backgroundColor: colors.accent,
+                }}
+              >
+                <Ionicons name="add" size={space.xl} color={colors.accentText} />
+                <Text style={{ color: colors.accentText, fontSize: font.body, fontWeight: "600" }}>Add entry</Text>
+              </Pressable>
+            </View>
+        </>
+      )}
     </View>
   );
 }

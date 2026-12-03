@@ -80,7 +80,7 @@ async function setup() {
   };
   /** Reads the stored item back; the service runs calls in order, so this waits for any write before it. */
   const item = async (id: string) => (await canvas.load(DAY)).items.find((i) => i.id === id);
-  return { journal, canvas, tree, show, item };
+  return { journal, canvas, tree, show, item, media: core.media };
 }
 
 const gesture = (testID: string, events: Parameters<typeof fireGestureHandler>[1] = []) =>
@@ -476,6 +476,51 @@ describe("CanvasEditor", () => {
       expect(mockPick).toHaveBeenCalledWith(1);
       expect((await canvas.load(DAY)).items).toHaveLength(0);
       expect(screen.getByText(EMPTY_CANVAS_COPY)).toBeTruthy();
+    });
+
+    it("hides the selection bar from TalkBack while the add sheet is open", async () => {
+      const { canvas, show } = await setup();
+      const note = await canvas.addText(DAY, "Tea", { x: 0.5, y: 0.3 });
+      await show();
+      await tap(note.id);
+      const hidden = () => {
+        let n = screen.getByLabelText("To front", HIDDEN).parent;
+        while (n) {
+          if (n.props.importantForAccessibility === "no-hide-descendants") return true;
+          n = n.parent;
+        }
+        return false;
+      };
+      expect(hidden()).toBe(false);
+      await press("Add to the page");
+      expect(hidden()).toBe(true);
+    });
+
+    it("+ → Photo says so calmly when the picker fails", async () => {
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+      const { canvas, show } = await setup();
+      mockPick.mockRejectedValue(new Error("no picker"));
+      await show();
+      await press("Add to the page");
+      await press("Photo");
+      expect(await screen.findByText("Photos couldn't be opened just now.")).toBeTruthy();
+      expect((await canvas.load(DAY)).items).toHaveLength(0);
+      warn.mockRestore();
+    });
+
+    it("+ → Photo removes the imported photo when adding it to the page fails", async () => {
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+      const { canvas, media, show } = await setup();
+      mockPick.mockResolvedValue(["file:///cache/p.jpg"]);
+      const remove = jest.spyOn(media, "remove");
+      jest.spyOn(canvas, "addPhoto").mockRejectedValue(new Error("db"));
+      await show();
+      await press("Add to the page");
+      await press("Photo");
+      expect(await screen.findByText("Photos couldn't be opened just now.")).toBeTruthy();
+      expect(remove).toHaveBeenCalledTimes(1);
+      expect(remove.mock.calls[0][0]).toHaveLength(1);
+      warn.mockRestore();
     });
 
     it("+ → Entry opens a new entry for the day", async () => {

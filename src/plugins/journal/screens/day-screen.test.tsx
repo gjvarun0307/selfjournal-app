@@ -4,9 +4,12 @@ import { AppProvider, type AppServices } from "@/core/app-provider";
 import { PluginHost } from "@/core/plugins/host";
 import { createTestServices } from "@/core/test-services";
 import { ALL_PLUGINS } from "@/plugins";
-import { dayKey, shiftDay } from "@/core/days/days";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { dayKey, shiftDay, type DayKey } from "@/core/days/days";
+import { getCanvasService } from "../canvas/canvas-service";
 import { getJournalService } from "../journal-service";
 import { expoNotifier } from "@/core/notifications/notifier";
+import { EMPTY_CANVAS_COPY } from "../canvas/screens/canvas-editor";
 import { EMPTY_DAY_COPY, JournalDayScreen } from "./day-screen";
 
 let mockId = 0;
@@ -48,13 +51,16 @@ async function setup() {
   const services: AppServices = { host, bus: core.bus, settings: core.settings, media: core.media };
   const journal = getJournalService(host.contextFor("journal"), (id) => host.entryType(id));
   const boot = () => Promise.resolve(services);
-  const tree = () => (
-    <AppProvider boot={boot}>
-      <JournalDayScreen />
-    </AppProvider>
+  const tree = (initialDay?: DayKey) => (
+    <GestureHandlerRootView>
+      <AppProvider boot={boot}>
+        <JournalDayScreen initialDay={initialDay} />
+      </AppProvider>
+    </GestureHandlerRootView>
   );
   const view = () => render(tree());
-  return { core, host, journal, view, tree };
+  const canvas = getCanvasService(host.contextFor("journal"), (id) => host.entryType(id));
+  return { core, host, journal, canvas, view, tree };
 }
 
 beforeEach(() => {
@@ -171,5 +177,65 @@ describe("JournalDayScreen", () => {
       await journal.create({ day: today(), typeId: "journal.day", fields: { text: "Fresh" }, photoIds: [] });
     });
     expect(await screen.findByText("Fresh")).toBeTruthy();
+  });
+
+  describe("Cards and Canvas", () => {
+    it("opens on Cards, switches to Canvas, and a fresh render opens on Canvas", async () => {
+      const { view } = await setup();
+      const first = await view();
+      await screen.findByText(EMPTY_DAY_COPY);
+      expect(screen.getByLabelText("Cards").props.accessibilityState).toMatchObject({ selected: true });
+      expect(screen.getByLabelText("Canvas").props.accessibilityRole).toBe("tab");
+      expect(screen.queryByTestId("canvas-tap-paper")).toBeNull();
+
+      await fireEvent.press(screen.getByLabelText("Canvas"));
+      expect(await screen.findByText(EMPTY_CANVAS_COPY)).toBeTruthy();
+      expect(screen.getByLabelText("Canvas").props.accessibilityState).toMatchObject({ selected: true });
+      expect(screen.queryByLabelText("Add entry")).toBeNull();
+      expect(screen.getByLabelText("Add to the page")).toBeTruthy();
+
+      await act(async () => first.unmount());
+      await view();
+      expect(await screen.findByText(EMPTY_CANVAS_COPY)).toBeTruthy();
+      await act(async () => undefined);
+
+      await fireEvent.press(screen.getByLabelText("Cards"));
+      expect(await screen.findByText(EMPTY_DAY_COPY)).toBeTruthy();
+      expect(screen.getByLabelText("Add entry")).toBeTruthy();
+    });
+
+    it("shows the saved view from the canvas service", async () => {
+      const { canvas, view } = await setup();
+      await canvas.setView("canvas");
+      await view();
+      expect(await screen.findByText(EMPTY_CANVAS_COPY)).toBeTruthy();
+    });
+  });
+
+  describe("initialDay", () => {
+    it("shows a past day", async () => {
+      const { tree } = await setup();
+      const yesterday = shiftDay(today(), -1);
+      await render(tree(yesterday));
+      expect(await screen.findByText("Yesterday")).toBeTruthy();
+    });
+
+    it("follows a changed initialDay, and today or a future day follows today", async () => {
+      const { tree } = await setup();
+      await render(tree());
+      await screen.findByText(EMPTY_DAY_COPY);
+      await screen.rerender(tree(shiftDay(today(), -1)));
+      expect(await screen.findByText("Yesterday")).toBeTruthy();
+      await screen.rerender(tree(shiftDay(today(), 3)));
+      expect(screen.queryByText("Yesterday")).toBeNull();
+      expect(screen.getByLabelText("Next day").props.accessibilityState).toMatchObject({ disabled: true });
+    });
+
+    it("ignores an invalid day", async () => {
+      const { tree } = await setup();
+      await render(tree("2026-13-45"));
+      await screen.findByText(EMPTY_DAY_COPY);
+      expect(screen.getByLabelText("Next day").props.accessibilityState).toMatchObject({ disabled: true });
+    });
   });
 });
