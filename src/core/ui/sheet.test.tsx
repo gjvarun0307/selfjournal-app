@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, within } from "@testing-library/react-native";
 import { StyleSheet, Text, useColorScheme } from "react-native";
 
 import { tokens } from "@/theme/tokens";
@@ -28,6 +28,19 @@ describe("Sheet", () => {
 
     await fireEvent.press(backdrop());
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("sits in a keyboard-avoiding container and scrolls its content", async () => {
+    await render(
+      <Sheet visible onClose={jest.fn()}>
+        <Text>Inside</Text>
+      </Sheet>,
+    );
+    const avoider = screen.getByTestId("sheet-keyboard-avoider", { includeHiddenElements: true });
+    const scroll = screen.getByTestId("sheet-scroll", { includeHiddenElements: true });
+    expect(within(avoider).getByTestId("sheet-scroll", { includeHiddenElements: true })).toBe(scroll);
+    expect(scroll.props.keyboardShouldPersistTaps).toBe("handled");
+    expect(screen.getByText("Inside")).toBeTruthy();
   });
 
   it("renders nothing when not visible", async () => {

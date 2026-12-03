@@ -1,6 +1,19 @@
 import { useContext, useEffect, useEffectEvent, type ReactNode } from "react";
-import { BackHandler, Pressable, StyleSheet, View } from "react-native";
-import Animated, { Easing, FadeIn, FadeOut, SlideInDown, SlideOutDown } from "react-native-reanimated";
+import {
+  BackHandler,
+  KeyboardAvoidingView,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
+import Animated, {
+  Easing,
+  FadeIn,
+  FadeOut,
+  SlideInDown,
+  SlideOutDown,
+} from "react-native-reanimated";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 
 import { useTheme } from "@/theme/use-theme";
@@ -12,7 +25,9 @@ const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
  * Props for the content container behind a sheet: while the sheet is open, screen readers skip
  * what is behind it (the sheet's panel is a modal view, but sibling content stays reachable on Android).
  */
-export function sheetBehindProps(open: boolean): { importantForAccessibility: "no-hide-descendants" | "auto" } {
+export function sheetBehindProps(open: boolean): {
+  importantForAccessibility: "no-hide-descendants" | "auto";
+} {
   return { importantForAccessibility: open ? "no-hide-descendants" : "auto" };
 }
 
@@ -63,40 +78,58 @@ export function Sheet({
           accessibilityRole="button"
           accessibilityLabel="Close"
           onPress={onClose}
-          style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim, opacity: 0.4 }]}
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: colors.scrim, opacity: 0.4 },
+          ]}
         />
       </Animated.View>
-      <Animated.View
-        entering={SlideInDown.duration(300).easing(EASE_SHEET)}
-        exiting={SlideOutDown.duration(200).easing(EASE_OUT)}
-        accessibilityViewIsModal
-        style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: colors.surface,
-          borderTopLeftRadius: radius.lg,
-          borderTopRightRadius: radius.lg,
-          borderCurve: "continuous",
-          paddingHorizontal: space.xl,
-          paddingTop: space.sm,
-          paddingBottom: space.xl + (insetBottom ? bottomInset : 0),
-          gap: space.md,
-        }}
+      {/* Edge-to-edge Android doesn't resize the window for the keyboard: pad by its height so the panel sits above it. */}
+      <KeyboardAvoidingView
+        testID="sheet-keyboard-avoider"
+        behavior="padding"
+        pointerEvents="box-none"
+        style={[StyleSheet.absoluteFill, { justifyContent: "flex-end" }]}
       >
-        <View
+        <Animated.View
+          entering={SlideInDown.duration(300).easing(EASE_SHEET)}
+          exiting={SlideOutDown.duration(200).easing(EASE_OUT)}
+          accessibilityViewIsModal
           style={{
-            alignSelf: "center",
-            width: space.xxl + space.sm,
-            height: space.xs,
-            borderRadius: radius.pill,
-            backgroundColor: colors.border,
-            marginBottom: space.sm,
+            maxHeight: "92%",
+            backgroundColor: colors.surface,
+            borderTopLeftRadius: radius.lg,
+            borderTopRightRadius: radius.lg,
+            borderCurve: "continuous",
+            paddingTop: space.sm,
           }}
-        />
-        {children}
-      </Animated.View>
+        >
+          <View
+            style={{
+              alignSelf: "center",
+              width: space.xxl + space.sm,
+              height: space.xs,
+              borderRadius: radius.pill,
+              backgroundColor: colors.border,
+              marginBottom: space.sm,
+            }}
+          />
+          {/* Tall content (or a short space above the keyboard) scrolls, so fields and buttons stay reachable. */}
+          <ScrollView
+            testID="sheet-scroll"
+            keyboardShouldPersistTaps="handled"
+            bounces={false}
+            style={{ flexShrink: 1 }}
+            contentContainerStyle={{
+              paddingHorizontal: space.xl,
+              paddingBottom: space.xl + (insetBottom ? bottomInset : 0),
+              gap: space.md,
+            }}
+          >
+            {children}
+          </ScrollView>
+        </Animated.View>
+      </KeyboardAvoidingView>
     </View>
   );
 }

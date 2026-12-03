@@ -99,8 +99,7 @@ describe("LifeStatsScreen", () => {
   });
 
   it("hides Add a stat with 6 shown", async () => {
-    const { host } = await setup();
-    void host;
+    await setup();
     await fireEvent.press(await screen.findByText("Add a stat"));
     await fireEvent.changeText(await screen.findByLabelText("New stat name"), "Calm");
     await fireEvent.press(screen.getByLabelText("Add Calm"));
