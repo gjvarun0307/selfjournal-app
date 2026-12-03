@@ -46,6 +46,16 @@ export function fullyInside(t: Transform, r: Rect): boolean {
   );
 }
 
+/** True when the two rects share some area (touching edges don't count). */
+export function rectsOverlap(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.w - 1e-9 && a.x + a.w > b.x + 1e-9 && a.y < b.y + b.h - 1e-9 && a.y + a.h > b.y + 1e-9;
+}
+
+/** True when the item's rotated bounds share some area with the rect. */
+export function overlaps(t: Transform, r: Rect): boolean {
+  return rectsOverlap(rotatedBounds(t), r);
+}
+
 function normaliseRotation(deg: number): number {
   let r = deg % 360;
   if (r > 180) r -= 360;
@@ -111,12 +121,6 @@ export function newFramePosition(frames: Rect[], items: Transform[]): { x: numbe
   return { x: PAGE_MARGIN, y: contentBottom(frames, items) + FRAME_GAP };
 }
 
-const overlaps = (a: Rect, b: Rect) =>
-  a.x < b.x + b.w - 1e-9 &&
-  a.x + a.w > b.x + 1e-9 &&
-  a.y < b.y + b.h - 1e-9 &&
-  a.y + a.h > b.y + 1e-9;
-
 /** First spot (row by row) inside the frame where `size` overlaps nothing occupied. */
 export function freeSpot(
   frame: Rect,
@@ -130,7 +134,7 @@ export function freeSpot(
   for (let y = minY; y <= maxY + 1e-9; y += SCAN_STEP) {
     for (let x = minX; x <= maxX + 1e-9; x += SCAN_STEP) {
       const rect = { x, y, w: size.w, h: size.h };
-      if (!occupied.some((o) => overlaps(rect, o))) return { x, y };
+      if (!occupied.some((o) => rectsOverlap(rect, o))) return { x, y };
     }
   }
   let maxBottom = minY;

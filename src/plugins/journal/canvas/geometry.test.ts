@@ -8,6 +8,7 @@ import {
   fullyInside,
   itemAt,
   newFramePosition,
+  overlaps,
   pageHeight,
   rotatedBounds,
 } from "./geometry";
@@ -45,6 +46,22 @@ describe("fullyInside", () => {
     const sq = { w: 0.2, h: 0.2, x: 0.28, y: 0.1 };
     expect(fullyInside(t(sq), frame)).toBe(true);
     expect(fullyInside(t({ ...sq, rotation: 45 }), frame)).toBe(false);
+  });
+});
+
+describe("overlaps", () => {
+  const r = { x: 0, y: 1, w: 0.5, h: 0.5 };
+  it("is true for a shared area and false for a gap or a shared edge only", () => {
+    expect(overlaps(t({ x: 0.4, y: 1.45 }), r)).toBe(true);
+    expect(overlaps(t({ x: 0.1, y: 1.6 }), r)).toBe(false);
+    expect(overlaps(t({ x: 0.1, y: 1.5 }), r)).toBe(false);
+    expect(overlaps(t({ x: 0.6, y: 1.1 }), r)).toBe(false);
+  });
+  it("uses rotated bounds", () => {
+    // 0.4 × 0.1 ending at y 0.96; turned 90° it spans y 0.76–1.16.
+    const long = t({ x: 0.1, y: 0.86, w: 0.4, h: 0.1 });
+    expect(overlaps(long, r)).toBe(false);
+    expect(overlaps({ ...long, rotation: 90 }, r)).toBe(true);
   });
 });
 

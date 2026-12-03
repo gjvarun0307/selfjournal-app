@@ -119,6 +119,29 @@ describe("CanvasPage", () => {
     expect(flat(`canvas-item-${item.id}`).left).toBeCloseTo(0.25 * pagePx, 5);
   });
 
+  it("crops: leaves out frames and items wholly outside the crop, so TalkBack reads only what shows", async () => {
+    const { day, show } = await gameDay();
+    const note = day.items.find((i) => i.kind === "field" && i.source === "remember")!;
+    const frame = day.frames[0];
+    const crop = { x: 0.04, y: 2, w: 0.92, h: 0.5 };
+    const inside = { ...note, id: "inside", x: 0.3, y: 2.1, w: 0.3, h: 0.1, rotation: 0 };
+    // Crosses the crop's bottom edge: partly shown, so kept.
+    const crossing = { ...note, id: "crossing", x: 0.3, y: 2.45, w: 0.3, h: 0.1, rotation: 0 };
+    // Unrotated it would end above the crop; turned 90° its bounds reach into it.
+    const turned = { ...note, id: "turned", x: 0.3, y: 1.86, w: 0.4, h: 0.1, rotation: 90 };
+    const below = { ...note, id: "below", x: 0.3, y: 2.6, w: 0.3, h: 0.1, rotation: 0 };
+    const above = { ...note, id: "above", x: 0.3, y: 1.5, w: 0.3, h: 0.1, rotation: 0 };
+    await show({ ...day, height: 3, items: [inside, crossing, turned, below, above] }, { crop });
+    expect(screen.getByTestId("canvas-item-inside")).toBeTruthy();
+    expect(screen.getByTestId("canvas-item-crossing")).toBeTruthy();
+    expect(screen.getByTestId("canvas-item-turned")).toBeTruthy();
+    expect(screen.queryByTestId("canvas-item-below")).toBeNull();
+    expect(screen.queryByTestId("canvas-item-above")).toBeNull();
+    // The day's frame sits near the top of the page, far above the crop.
+    expect(frame.y + frame.h).toBeLessThan(crop.y);
+    expect(screen.queryByTestId(`canvas-frame-${frame.entryId}`)).toBeNull();
+  });
+
   it("reports text height in page units", async () => {
     const { day, show } = await gameDay();
     const item = day.items.find((i) => i.kind === "field" && i.source === "remember")!;
