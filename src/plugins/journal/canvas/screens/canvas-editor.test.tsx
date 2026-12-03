@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Dimensions } from "react-native";
 import { GestureHandlerRootView, State } from "react-native-gesture-handler";
 import { createGestureController, fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
@@ -9,6 +9,7 @@ import { createTestServices } from "@/core/test-services";
 import { ALL_PLUGINS } from "@/plugins";
 import { tokens } from "@/theme/tokens";
 import { getJournalService } from "../../journal-service";
+import { pickImages } from "../../pick-images";
 import { getCanvasService } from "../canvas-service";
 import { CanvasEditor, EMPTY_CANVAS_COPY } from "./canvas-editor";
 
@@ -33,6 +34,9 @@ jest.mock("@/core/notifications/notifier", () => ({
   },
 }));
 
+jest.mock("../../pick-images", () => ({ pickImages: jest.fn() }));
+const mockPick = pickImages as jest.MockedFunction<typeof pickImages>;
+
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ router: { push: (...args: unknown[]) => mockPush(...args) } }));
 
@@ -51,6 +55,7 @@ afterAll(() => {
 beforeEach(() => {
   mockLocked = false;
   mockPush.mockClear();
+  mockPick.mockReset();
 });
 
 async function setup() {
@@ -377,5 +382,137 @@ describe("CanvasEditor", () => {
     await screen.rerender(tree(DAY));
     await screen.findByLabelText("Note: Today");
     expect(screen.queryByLabelText("To front")).toBeNull();
+  });
+
+  describe("adding to the page", () => {
+    const openNote = async () => {
+      await press("Add to the page");
+      await press("Text note");
+    };
+
+    it("+ → Text note adds a note at the centre of the visible page and selects it", async () => {
+      const { canvas, show } = await setup();
+      await show();
+      const scroll = screen.getByTestId("canvas-scroll");
+      await fireEvent(scroll, "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 600 } } });
+      await fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { x: 0, y: 200 } } });
+      await openNote();
+      await fireEvent.changeText(screen.getByLabelText("Note"), "Rainy walk");
+      await press("Save");
+      await settle();
+      expect(screen.queryByLabelText("Note")).toBeNull();
+      const { items } = await canvas.load(DAY);
+      expect(items).toHaveLength(1);
+      const note = items[0];
+      expect(note).toMatchObject({ kind: "text", body: "Rainy walk", entryId: null });
+      expect(note.x + note.w / 2).toBeCloseTo(0.5, 6);
+      // (200 px scrolled + 600 / 2) / 400 px wide.
+      expect(note.y + note.h / 2).toBeCloseTo(1.25, 6);
+      expect(screen.getByLabelText("Note: Rainy walk").props.accessibilityState).toMatchObject({ selected: true });
+      expect(screen.getByLabelText("To front")).toBeTruthy();
+    });
+
+    it("Save is disabled while the note is blank", async () => {
+      const { canvas, show } = await setup();
+      await show();
+      await openNote();
+      expect(screen.getByLabelText("Save").props.accessibilityState).toMatchObject({ disabled: true });
+      await fireEvent.changeText(screen.getByLabelText("Note"), "   ");
+      expect(screen.getByLabelText("Save").props.accessibilityState).toMatchObject({ disabled: true });
+      await press("Save");
+      await settle();
+      expect((await canvas.load(DAY)).items).toHaveLength(0);
+      await press("Cancel");
+      expect(screen.queryByLabelText("Note")).toBeNull();
+    });
+
+    it("Edit on a selected note opens it prefilled, and Save updates it", async () => {
+      const { canvas, show, item } = await setup();
+      const note = await canvas.addText(DAY, "Tea on the step", { x: 0.5, y: 0.3 });
+      await show();
+      await tap(note.id);
+      await press("Edit");
+      expect(screen.getByLabelText("Note").props.value).toBe("Tea on the step");
+      await fireEvent.changeText(screen.getByLabelText("Note"), "Tea on the back step");
+      await press("Save");
+      expect((await item(note.id))!.body).toBe("Tea on the back step");
+      await settle();
+      expect(screen.queryByLabelText("Note")).toBeNull();
+      expect(screen.getByLabelText("Note: Tea on the back step")).toBeTruthy();
+    });
+
+    it("a day photo has no Edit", async () => {
+      const { canvas, show } = await setup();
+      mockPick.mockResolvedValue(["file:///cache/p.jpg"]);
+      await show();
+      await press("Add to the page");
+      await press("Photo");
+      await waitFor(() => expect(screen.getByLabelText("To front")).toBeTruthy());
+      expect((await canvas.load(DAY)).items[0].kind).toBe("photo_day");
+      expect(screen.queryByLabelText("Edit")).toBeNull();
+    });
+
+    it("+ → Photo adds the picked photo as a day photo and selects it", async () => {
+      const { canvas, show } = await setup();
+      mockPick.mockResolvedValue(["file:///cache/p.jpg"]);
+      await show();
+      await press("Add to the page");
+      await press("Photo");
+      expect(mockPick).toHaveBeenCalledWith(1);
+      await waitFor(() => expect(screen.getByLabelText("Photo").props.accessibilityState).toMatchObject({ selected: true }));
+      const { items } = await canvas.load(DAY);
+      expect(items).toHaveLength(1);
+      expect(items[0]).toMatchObject({ kind: "photo_day", entryId: null });
+      expect(items[0].x + items[0].w / 2).toBeCloseTo(0.5, 6);
+    });
+
+    it("+ → Photo adds nothing when the picker is cancelled", async () => {
+      const { canvas, show } = await setup();
+      mockPick.mockResolvedValue([]);
+      await show();
+      await press("Add to the page");
+      await press("Photo");
+      await settle();
+      expect(mockPick).toHaveBeenCalledWith(1);
+      expect((await canvas.load(DAY)).items).toHaveLength(0);
+      expect(screen.getByText(EMPTY_CANVAS_COPY)).toBeTruthy();
+    });
+
+    it("+ → Entry opens a new entry for the day", async () => {
+      const { show } = await setup();
+      await show();
+      await press("Add to the page");
+      await press("Entry");
+      expect(mockPush).toHaveBeenCalledWith({ pathname: "/journal/new", params: { day: DAY } });
+      expect(screen.queryByLabelText("Text note")).toBeNull();
+    });
+
+    it("lock closes the add sheet", async () => {
+      const { show, tree } = await setup();
+      await show();
+      await press("Add to the page");
+      expect(screen.getByLabelText("Text note")).toBeTruthy();
+      mockLocked = true;
+      await screen.rerender(tree());
+      expect(screen.queryByLabelText("Text note")).toBeNull();
+    });
+
+    it("lock closes the note sheet and clears selection", async () => {
+      const { canvas, show, tree } = await setup();
+      const note = await canvas.addText(DAY, "Private", { x: 0.5, y: 0.3 });
+      await show();
+      await tap(note.id);
+      await openNote();
+      await fireEvent.changeText(screen.getByLabelText("Note"), "Not yet");
+      mockLocked = true;
+      await screen.rerender(tree());
+      expect(screen.queryByLabelText("Note")).toBeNull();
+      expect(screen.queryByLabelText("To front")).toBeNull();
+      mockLocked = false;
+      await screen.rerender(tree());
+      await settle();
+      expect(screen.queryByLabelText("Note")).toBeNull();
+      expect((await canvas.load(DAY)).items.map((i) => i.body)).toEqual(["Private"]);
+    });
   });
 });
