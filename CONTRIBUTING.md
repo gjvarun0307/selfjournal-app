@@ -33,6 +33,14 @@ A plugin can add XP and achievements with `PluginDefinition.rewards` (`RewardsCo
 - `platinum: { title, description, icon }` (optional) names the plugin's platinum trophy, earned with all its non-hidden achievements.
 - Things only ever go up: never delete or lower anything in response to an untick, slip or deletion.
 
+## Contributing Life stats actions
+A plugin can feed Life stats with `PluginDefinition.lifeStats` (`LifeStatsContribution`, `src/core/lifestats/types.ts`); Life stats lists them through `ctx.plugins.lifeStatsSources()` without importing your plugin. The host validates them like rewards.
+- `actions`: `statAction({ id, event, points, target, key, day })`. `id` is `<pluginId>.<name>`; `points` a positive integer. `target(payload)` names what the action is about (a habit id). `day(payload)` is the day it belongs to.
+- The gain key is `"<actionId>:<key(payload)>"`: a gain is stored once per key (per mapped stat), so a re-sent event or an untick and re-tick pays nothing new. Make `key` unique per action (`${habitId}:${day}`).
+- `targets(ctx)` returns the items users can map to stats: `{ actionId, id, label, emoji, hint?, archived? }`. Read only your own tables.
+- `hint` (`discipline | body | mind | heart | craft`) is the stat a target is suggested for. `suggestOn` lists events (a new habit) after which Life stats looks for unseen targets to suggest.
+- Never take points away: don't delete or lower anything on an untick, slip, archive or deletion. Only time lowers a stat.
+
 ## Me sections and overlays
 - `meSection: { order, component }` puts a section on the Me screen while the plugin is on (sorted by `order`, then plugin order). `component` takes no props; read what it needs from the app hooks.
 - `overlay: Component` renders once above the app, inside the lock gate, while the plugin is on (Gamification's celebration banner). Use it for transient UI; no `Modal`.

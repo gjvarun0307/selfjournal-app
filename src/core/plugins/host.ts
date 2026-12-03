@@ -3,6 +3,8 @@ import type { EntryTypeDefinition } from "@/core/entry-types/types";
 import type { ComponentType } from "react";
 import { validateRewards } from "@/core/rewards/validate";
 import type { RewardSource } from "@/core/rewards/types";
+import { validateLifeStats } from "@/core/lifestats/validate";
+import type { LifeStatsSource } from "@/core/lifestats/types";
 import { CORE_MIGRATIONS } from "@/core/db/core-migrations";
 import { runMigrations } from "@/core/db/migrations";
 import { scopedSettings } from "@/core/settings/app-settings";
@@ -40,6 +42,7 @@ export class PluginHost {
         }
       }
       if (d.rewards) validateRewards(d.id, d.rewards);
+      if (d.lifeStats) validateLifeStats(d.id, d.lifeStats);
       this.defs.set(d.id, d);
       this.contexts.set(d.id, this.buildContext(d.id));
     }
@@ -49,6 +52,7 @@ export class PluginHost {
 
   private directory: PluginDirectory = {
     rewardSources: () => this.rewardSources(),
+    lifeStatsSources: () => this.lifeStatsSources(),
     subscribe: (listener) => this.subscribe(listener),
   };
 
@@ -63,6 +67,22 @@ export class PluginHost {
         enabled: this.enabled.has(d.id),
         rewards,
         measure: () => rewards.measure(this.contextFor(d.id)),
+      });
+    }
+    return out;
+  }
+
+  private lifeStatsSources(): LifeStatsSource[] {
+    const out: LifeStatsSource[] = [];
+    for (const d of this.defs.values()) {
+      if (!d.lifeStats) continue;
+      const lifeStats = d.lifeStats;
+      out.push({
+        pluginId: d.id,
+        pluginName: d.name,
+        enabled: this.enabled.has(d.id),
+        lifeStats,
+        targets: () => lifeStats.targets(this.contextFor(d.id)),
       });
     }
     return out;
