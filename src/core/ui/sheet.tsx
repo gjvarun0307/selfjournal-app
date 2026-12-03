@@ -122,6 +122,7 @@ export function Sheet({
             style={{ flexShrink: 1 }}
             contentContainerStyle={{
               paddingHorizontal: space.xl,
+            paddingTop: space.md,
               paddingBottom: space.xl + (insetBottom ? bottomInset : 0),
               gap: space.md,
             }}
