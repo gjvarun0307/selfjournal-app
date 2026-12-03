@@ -7,6 +7,7 @@ import type { PluginDefinition } from "@/core/plugins/types";
 import { recoveryEntryTypes } from "./entry-types";
 import { getRecoveryService } from "./recovery-service";
 import { cancelRecoveryReminders, RECOVERY_REMINDER_DEFAULTS, syncRecoveryReminders } from "./reminders";
+import { recoveryLifeStats } from "./lifestats";
 import { recoveryRewards } from "./rewards";
 
 declare module "@/core/events/types" {
@@ -31,6 +32,7 @@ export const recoveryPlugin: PluginDefinition = {
   tab: { route: "recovery", title: "Recovery", icon: "leaf", order: 30 },
   entryTypes: recoveryEntryTypes,
   rewards: recoveryRewards,
+  lifeStats: recoveryLifeStats,
   reminder: {
     title: "Recovery",
     note: "A gentle nudge on days you haven't looked in",
