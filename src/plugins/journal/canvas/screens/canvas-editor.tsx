@@ -26,7 +26,7 @@ import type { CanvasItem, Transform } from "../types";
 import { useCanvas, useCanvasDay } from "../use-canvas";
 import { AddButton, AddSheet } from "./add-sheet";
 import { CanvasPage } from "./canvas-page";
-import { FrameNode, FrameSurface, itemLabel, ItemNode, resetLive, type Live } from "./canvas-nodes";
+import { FrameNode, FrameSurface, itemLabel, ItemNode, resetLive, TAP_MAX_DISTANCE, type Live } from "./canvas-nodes";
 import { NoteSheet } from "./note-sheet";
 import { SelectionBar } from "./selection-bar";
 
@@ -142,6 +142,7 @@ export function CanvasEditor({ day }: { day: DayKey }) {
   const paperTap = useTapGesture({
     runOnJS: true,
     testID: "canvas-tap-paper",
+    maxDistance: TAP_MAX_DISTANCE,
     onActivate: () => select(null),
   });
   const pan = usePanGesture({
