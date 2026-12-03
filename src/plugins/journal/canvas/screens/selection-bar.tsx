@@ -17,6 +17,7 @@ export function SelectionBar({
   canvas,
   run,
   onConfirm,
+  onEditNote,
   onDone,
 }: {
   day: CanvasDay;
@@ -26,6 +27,8 @@ export function SelectionBar({
   canvas: CanvasService;
   run: (work: Promise<void>) => void;
   onConfirm: (asking: boolean) => void;
+  /** Opens the note sheet on a day text note. */
+  onEditNote: (item: CanvasItem) => void;
   onDone: () => void;
 }) {
   const { colors, space } = useTheme();
@@ -69,7 +72,10 @@ export function SelectionBar({
         <PillButton variant="outline" label="To front" onPress={() => run(canvas.toFront(item.id))} />
         <PillButton variant="outline" label="To back" onPress={() => run(canvas.toBack(item.id))} />
         {entryId === null ? (
-          <PillButton variant="outline" label="Delete" onPress={() => onConfirm(true)} />
+          <>
+            <PillButton variant="outline" label="Delete" onPress={() => onConfirm(true)} />
+            {item.kind === "text" ? <PillButton variant="outline" label="Edit" onPress={() => onEditNote(item)} /> : null}
+          </>
         ) : (
           <>
             <PillButton variant="outline" label="Hide" onPress={() => run(canvas.hide(item.id))} />
