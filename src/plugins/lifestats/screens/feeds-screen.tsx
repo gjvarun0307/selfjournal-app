@@ -34,7 +34,15 @@ export function FeedsScreen() {
   const [shown, setShown] = useState<Stat[]>([]);
   const [mappings, setMappings] = useState<StatMapping[]>([]);
   const [open, setOpen] = useState<StatTarget | null>(null);
-  const busyRef = useRef(false);
+  // What the user has chosen but the reload hasn't confirmed yet, by target key. The ref is the latest intent
+  // (read by the next toggle); the state mirrors it for rendering. Saves run one after another on `chain`.
+  const [pending, setPending] = useState<Record<string, string[]>>({});
+  const pendingRef = useRef<Record<string, string[]>>({});
+  const chain = useRef<Promise<void>>(Promise.resolve());
+  const setIntent = (next: Record<string, string[]>) => {
+    pendingRef.current = next;
+    setPending(next);
+  };
 
   useEffect(() => {
     let live = true;
@@ -55,6 +63,15 @@ export function FeedsScreen() {
         setGroups(g.filter((x) => x.targets.length > 0));
         setShown(stats.filter((s) => !s.removed));
         setMappings(m);
+        // Drop intents the reload now confirms (a newer, different intent stays).
+        const kept = { ...pendingRef.current };
+        for (const key of Object.keys(kept)) {
+          const [a, t] = key.split("\u0000");
+          const saved = m.find((x) => x.actionId === a && x.targetId === t)?.statIds ?? [];
+          const live = stats.filter((x) => !x.removed && saved.includes(x.id)).map((x) => x.id);
+          if (live.length === kept[key].length && live.every((id) => kept[key].includes(id))) delete kept[key];
+        }
+        setIntent(kept);
       },
       (e: unknown) => console.warn("[Life stats] couldn't load what feeds each stat", e),
     );
@@ -66,23 +83,29 @@ export function FeedsScreen() {
   const lockedNow = useChanged(locked) && locked;
   if (lockedNow) setOpen(null);
 
-  const shownIds = (t: StatTarget): string[] => {
+  const keyOf = (t: StatTarget) => `${t.actionId}\u0000${t.id}`;
+  const savedIds = (t: StatTarget): string[] => {
     const ids = mappings.find((m) => m.actionId === t.actionId && m.targetId === t.id)?.statIds ?? [];
     return shown.filter((s) => ids.includes(s.id)).map((s) => s.id);
   };
+  const shownIds = (t: StatTarget): string[] => pending[keyOf(t)] ?? savedIds(t);
 
-  const toggle = async (t: StatTarget, statId: string, on: boolean) => {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    const current = shownIds(t);
+  const toggle = (t: StatTarget, statId: string, on: boolean) => {
+    const key = keyOf(t);
+    const current = pendingRef.current[key] ?? savedIds(t);
+    if (on === current.includes(statId)) return;
     const next = on ? [...current, statId] : current.filter((id) => id !== statId);
-    try {
-      await lifeStats.setMapping(t.actionId, t.id, next);
-    } catch (e) {
-      console.warn("[Life stats] couldn't save", e);
-    } finally {
-      busyRef.current = false;
-    }
+    setIntent({ ...pendingRef.current, [key]: next });
+    chain.current = chain.current.then(async () => {
+      try {
+        await lifeStats.setMapping(t.actionId, t.id, next);
+      } catch (e) {
+        console.warn("[Life stats] couldn't save", e);
+        const rest = { ...pendingRef.current };
+        delete rest[key];
+        setIntent(rest);
+      }
+    });
   };
 
   const openIds = open ? shownIds(open) : [];
@@ -166,7 +189,7 @@ export function FeedsScreen() {
                     value={on}
                     disabled={disabled}
                     accessibilityState={{ checked: on, disabled }}
-                    onValueChange={(v) => void toggle(open, s.id, v)}
+                    onValueChange={(v) => toggle(open, s.id, v)}
                     trackColor={{ false: colors.surfaceAlt, true: colors.accent }}
                     thumbColor={colors.surface}
                     ios_backgroundColor={colors.surfaceAlt}
