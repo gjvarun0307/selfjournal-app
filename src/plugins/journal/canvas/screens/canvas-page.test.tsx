@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { StyleSheet } from "react-native";
+import { PixelRatio, StyleSheet } from "react-native";
 
 import { AppProvider, type AppServices } from "@/core/app-provider";
 import { dayKey } from "@/core/days/days";
@@ -11,6 +11,18 @@ import { getJournalService } from "../../journal-service";
 import { createCanvasService } from "../canvas-service";
 import type { CanvasDay } from "../types";
 import { CanvasPage } from "./canvas-page";
+
+const mockSizes: string[] = [];
+jest.mock("@/core/media/use-media-uri", () => {
+  const actual = jest.requireActual<typeof import("@/core/media/use-media-uri")>("@/core/media/use-media-uri");
+  return {
+    ...actual,
+    useMediaUri: (id: string, size: string) => {
+      mockSizes.push(size);
+      return actual.useMediaUri(id, size as never);
+    },
+  };
+});
 
 let mockId = 0;
 jest.mock("expo-crypto", () => ({ randomUUID: () => `id-${++mockId}` }));
@@ -137,5 +149,21 @@ describe("CanvasPage", () => {
     };
     walk(screen.toJSON());
     expect(bad).toEqual([]);
+  });
+
+  it("picks thumb up to 640 device px wide and full above (D9)", async () => {
+    const { day, show } = await gameDay();
+    const photo = { ...day.items.find((i) => i.kind === "photo")!, w: 0.4 };
+    const d = { ...day, items: [photo] };
+    jest.spyOn(PixelRatio, "get").mockReturnValue(4); // 0.4 * 400 * 4 = 640
+    mockSizes.length = 0;
+    let view = await show(d);
+    expect(new Set(mockSizes)).toEqual(new Set(["thumb"]));
+    await view.unmount();
+    jest.spyOn(PixelRatio, "get").mockReturnValue(4.1); // 656
+    mockSizes.length = 0;
+    view = await show(d);
+    expect(new Set(mockSizes)).toEqual(new Set(["full"]));
+    jest.restoreAllMocks();
   });
 });
