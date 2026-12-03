@@ -1,0 +1,319 @@
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { Dimensions } from "react-native";
+import { GestureHandlerRootView, State } from "react-native-gesture-handler";
+import { createGestureController, fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
+
+import { AppProvider, type AppServices } from "@/core/app-provider";
+import { PluginHost } from "@/core/plugins/host";
+import { createTestServices } from "@/core/test-services";
+import { ALL_PLUGINS } from "@/plugins";
+import { getJournalService } from "../../journal-service";
+import { getCanvasService } from "../canvas-service";
+import { CanvasEditor, EMPTY_CANVAS_COPY } from "./canvas-editor";
+
+let mockId = 0;
+jest.mock("expo-crypto", () => ({ randomUUID: () => `id-${++mockId}` }));
+
+let mockLocked = false;
+jest.mock("@/screens/lock", () => ({
+  useAppLock: () => ({ locked: mockLocked, withSystemPrompt: <T,>(p: () => Promise<T>) => p() }),
+}));
+
+jest.mock("@/core/notifications/notifier", () => ({
+  expoNotifier: {
+    permission: jest.fn().mockResolvedValue("undetermined"),
+    request: jest.fn().mockResolvedValue("granted"),
+    scheduleDaily: jest.fn().mockResolvedValue(undefined),
+    scheduleAt: jest.fn().mockResolvedValue(undefined),
+    scheduleManyAt: jest.fn().mockResolvedValue(undefined),
+    scheduledIds: jest.fn().mockResolvedValue([]),
+    cancel: jest.fn().mockResolvedValue(undefined),
+    cancelByPrefix: jest.fn().mockResolvedValue(undefined),
+  },
+}));
+
+const mockPush = jest.fn();
+jest.mock("expo-router", () => ({ router: { push: (...args: unknown[]) => mockPush(...args) } }));
+
+const DAY = "2026-05-10";
+const OTHER_DAY = "2026-05-11";
+
+const window = Dimensions.get("window");
+beforeAll(() => {
+  // A 400px-wide window: 40px of finger travel is 0.1 page units.
+  Dimensions.set({ window: { width: 400, height: 800, scale: 1, fontScale: 1 } });
+});
+afterAll(() => {
+  Dimensions.set({ window });
+});
+
+beforeEach(() => {
+  mockLocked = false;
+  mockPush.mockClear();
+});
+
+async function setup() {
+  const core = createTestServices();
+  const host = new PluginHost(ALL_PLUGINS, core, { onError: jest.fn() });
+  await host.start();
+  const services: AppServices = { host, bus: core.bus, settings: core.settings, media: core.media };
+  const ctx = host.contextFor("journal");
+  const lookup = (id: string) => host.entryType(id);
+  const journal = getJournalService(ctx, lookup);
+  const canvas = getCanvasService(ctx, lookup);
+  const tree = (day = DAY) => (
+    <GestureHandlerRootView>
+      <AppProvider boot={() => Promise.resolve(services)}>
+        <CanvasEditor day={day} />
+      </AppProvider>
+    </GestureHandlerRootView>
+  );
+  const show = async (day = DAY) => {
+    await render(tree(day));
+    await screen.findByTestId("canvas-page");
+  };
+  /** Reads the stored item back; the service runs calls in order, so this waits for any write before it. */
+  const item = async (id: string) => (await canvas.load(DAY)).items.find((i) => i.id === id);
+  return { journal, canvas, tree, show, item };
+}
+
+const gesture = (testID: string, events: Parameters<typeof fireGestureHandler>[1] = []) =>
+  act(async () => fireGestureHandler(getByGestureTestId(testID), events));
+
+const tap = (id: string) => gesture(`canvas-tap-${id}`);
+
+const press = async (label: string) => {
+  await fireEvent.press(screen.getByLabelText(label));
+};
+
+/** The page's own views are hidden from TalkBack (each item's labelled box stands in for it). */
+const HIDDEN = { includeHiddenElements: true };
+
+/** Lets the reload after a write arrive. */
+const settle = () => act(async () => new Promise((r) => setTimeout(r, 0)));
+
+describe("CanvasEditor", () => {
+  it("shows the calm empty-page copy on a blank day", async () => {
+    const { show } = await setup();
+    await show();
+    expect(screen.getByText(EMPTY_CANVAS_COPY)).toBeTruthy();
+    expect(EMPTY_CANVAS_COPY).toBe("A blank page. Add an entry, a note or a photo.");
+  });
+
+  it("tapping an item shows the selection bar; tapping the paper hides it", async () => {
+    const { canvas, show } = await setup();
+    const note = await canvas.addText(DAY, "Tea on the step", { x: 0.5, y: 0.3 });
+    await show();
+    expect(screen.queryByText(EMPTY_CANVAS_COPY)).toBeNull();
+    expect(screen.queryByLabelText("To front")).toBeNull();
+    await tap(note.id);
+    expect(screen.getByLabelText("To front")).toBeTruthy();
+    await gesture("canvas-tap-paper");
+    expect(screen.queryByLabelText("To front")).toBeNull();
+  });
+
+  it("To front puts the lower of two overlapping items on top", async () => {
+    const { canvas, show, item } = await setup();
+    const lower = await canvas.addText(DAY, "Lower", { x: 0.5, y: 0.3 });
+    const upper = await canvas.addText(DAY, "Upper", { x: 0.5, y: 0.3 });
+    await show();
+    await tap(lower.id);
+    await press("To front");
+    expect((await item(lower.id))!.z).toBeGreaterThan((await item(upper.id))!.z);
+    await settle();
+    await press("To back");
+    expect((await item(lower.id))!.z).toBeLessThan((await item(upper.id))!.z);
+  });
+
+  it("hides a linked item, and the frame's Show hidden brings it back", async () => {
+    const { journal, show, item, canvas } = await setup();
+    const entry = await journal.create({ day: DAY, typeId: "journal.day", fields: { text: "Calm morning" }, photoIds: [] });
+    const linked = (await canvas.load(DAY)).items.find((i) => i.entryId === entry.id)!;
+    await show();
+    expect(screen.getByTestId(`canvas-item-${linked.id}`, HIDDEN)).toBeTruthy();
+    await tap(linked.id);
+    expect(screen.queryByLabelText("Delete")).toBeNull();
+    await press("Hide");
+    expect((await item(linked.id))!.hidden).toBe(true);
+    await settle();
+    expect(screen.queryByTestId(`canvas-item-${linked.id}`, HIDDEN)).toBeNull();
+    expect(screen.queryByLabelText("To front")).toBeNull();
+
+    await tap(`frame-${entry.id}`);
+    await press("Show hidden (1)");
+    expect((await item(linked.id))!.hidden).toBe(false);
+    await settle();
+    expect(screen.getByTestId(`canvas-item-${linked.id}`, HIDDEN)).toBeTruthy();
+    expect(screen.queryByLabelText("Show hidden (1)")).toBeNull();
+  });
+
+  it("deletes a day item only after asking", async () => {
+    const { canvas, show, item } = await setup();
+    const note = await canvas.addText(DAY, "A passing thought", { x: 0.5, y: 0.3 });
+    await show();
+    expect(screen.getByTestId(`canvas-item-${note.id}`, HIDDEN)).toBeTruthy();
+    await tap(note.id);
+    expect(screen.queryByLabelText("Hide")).toBeNull();
+    await press("Delete");
+    expect(screen.getByText("Delete this from the page?")).toBeTruthy();
+    await press("Keep it");
+    expect(screen.queryByText("Delete this from the page?")).toBeNull();
+    expect(await item(note.id)).toBeDefined();
+    await press("Delete");
+    await press("Delete");
+    expect(await item(note.id)).toBeUndefined();
+    await settle();
+    expect(screen.queryByTestId(`canvas-item-${note.id}`, HIDDEN)).toBeNull();
+    expect(screen.queryByLabelText("To front")).toBeNull();
+  });
+
+  it("a one-finger pan moves the selected item by pixels / width and marks it touched", async () => {
+    const { canvas, show, item } = await setup();
+    const note = await canvas.addText(DAY, "Moving", { x: 0.5, y: 0.3 });
+    await show();
+    await tap(note.id);
+    await gesture("canvas-pan", [
+      { state: State.BEGAN },
+      { state: State.ACTIVE, translationX: 40, translationY: 80 },
+      { state: State.END, translationX: 40, translationY: 80 },
+    ]);
+    const moved = (await item(note.id))!;
+    expect(moved.x).toBeCloseTo(note.x + 0.1, 6);
+    expect(moved.y).toBeCloseTo(note.y + 0.2, 6);
+    expect(moved.touched).toBe(true);
+  });
+
+  it("the pan does nothing while nothing is selected", async () => {
+    const { canvas, show, item } = await setup();
+    const note = await canvas.addText(DAY, "Still", { x: 0.5, y: 0.3 });
+    await show();
+    await gesture("canvas-pan", [
+      { state: State.BEGAN },
+      { state: State.ACTIVE, translationX: 40, translationY: 80 },
+      { state: State.END, translationX: 40, translationY: 80 },
+    ]);
+    expect(await item(note.id)).toMatchObject({ x: note.x, y: note.y, touched: false });
+  });
+
+  it("pinch and twist together scale and rotate the selected item", async () => {
+    const { canvas, show, item } = await setup();
+    const note = await canvas.addText(DAY, "Bigger", { x: 0.5, y: 0.3 });
+    await show();
+    await tap(note.id);
+    const pinch = createGestureController("canvas-pinch");
+    const rotate = createGestureController("canvas-rotate");
+    await act(async () => {
+      pinch.begin();
+      rotate.begin();
+      pinch.activate({ scale: 2 });
+      rotate.activate({ rotation: Math.PI / 2 });
+      pinch.end({ scale: 2 });
+      rotate.end({ rotation: Math.PI / 2 });
+    });
+    const after = (await item(note.id))!;
+    expect(after.w).toBeCloseTo(note.w * 2, 6);
+    expect(after.rotation).toBeCloseTo(note.rotation + 90, 6);
+    expect(after.touched).toBe(true);
+  });
+
+  it("drags a selected frame with the items inside it, and resizes it from the knob", async () => {
+    const { journal, canvas, show } = await setup();
+    const entry = await journal.create({ day: DAY, typeId: "journal.day", fields: { text: "Calm morning" }, photoIds: [] });
+    const before = await canvas.load(DAY);
+    const frame = before.frames[0];
+    const linked = before.items.find((i) => i.entryId === entry.id)!;
+    await show();
+    await tap(`frame-${entry.id}`);
+    expect(screen.getByLabelText("Edit entry")).toBeTruthy();
+    await gesture("canvas-pan", [
+      { state: State.BEGAN },
+      { state: State.ACTIVE, translationX: 0, translationY: 80 },
+      { state: State.END, translationX: 0, translationY: 80 },
+    ]);
+    let after = await canvas.load(DAY);
+    expect(after.frames[0].y).toBeCloseTo(frame.y + 0.2, 6);
+    expect(after.items.find((i) => i.id === linked.id)!.y).toBeCloseTo(linked.y + 0.2, 6);
+    await settle();
+
+    await gesture("canvas-resize", [
+      { state: State.BEGAN },
+      { state: State.ACTIVE, translationX: -40, translationY: 40 },
+      { state: State.END, translationX: -40, translationY: 40 },
+    ]);
+    after = await canvas.load(DAY);
+    expect(after.frames[0]).toMatchObject({ sized: true });
+    expect(after.frames[0].w).toBeCloseTo(frame.w - 0.1, 6);
+    expect(after.frames[0].h).toBeCloseTo(frame.h + 0.1, 6);
+  });
+
+  it("accessibility actions move and resize an item", async () => {
+    const { canvas, show, item } = await setup();
+    const note = await canvas.addText(DAY, "Read aloud", { x: 0.5, y: 0.3 });
+    await show();
+    const target = screen.getByLabelText("Note: Read aloud");
+    const actions = (target.props.accessibilityActions as { name: string }[]).map((a) => a.name);
+    expect(actions).toEqual(
+      expect.arrayContaining(["moveUp", "moveDown", "moveLeft", "moveRight", "bigger", "smaller", "rotate", "toFront", "toBack", "delete"]),
+    );
+    expect(actions).not.toContain("hide");
+    await act(async () => {
+      fireEvent(target, "accessibilityAction", { nativeEvent: { actionName: "bigger" } });
+    });
+    expect((await item(note.id))!.w).toBeCloseTo(note.w * 1.1, 6);
+    await settle();
+    await act(async () => {
+      fireEvent(screen.getByLabelText("Note: Read aloud"), "accessibilityAction", { nativeEvent: { actionName: "moveDown" } });
+    });
+    const after = (await item(note.id))!;
+    expect(after.y + after.h / 2).toBeCloseTo(note.y + note.h / 2 + 0.02, 6);
+  });
+
+  it("labels linked items by their field and offers hide", async () => {
+    const { journal, show } = await setup();
+    await journal.create({ day: DAY, typeId: "journal.day", fields: { text: "Calm morning" }, photoIds: [] });
+    await show();
+    const target = await screen.findByLabelText("How was the day?: Calm morning");
+    const actions = (target.props.accessibilityActions as { name: string }[]).map((a) => a.name);
+    expect(actions).toContain("hide");
+    expect(actions).not.toContain("delete");
+  });
+
+  it("Edit on a linked item opens the entry editor", async () => {
+    const { journal, canvas, show } = await setup();
+    const entry = await journal.create({ day: DAY, typeId: "journal.day", fields: { text: "Calm morning" }, photoIds: [] });
+    const linked = (await canvas.load(DAY)).items.find((i) => i.entryId === entry.id)!;
+    await show();
+    await tap(linked.id);
+    await press("Edit");
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/journal/edit", params: { id: entry.id } });
+  });
+
+  it("lock clears selection", async () => {
+    const { canvas, show, tree } = await setup();
+    const note = await canvas.addText(DAY, "Private", { x: 0.5, y: 0.3 });
+    await show();
+    await tap(note.id);
+    expect(screen.getByLabelText("To front")).toBeTruthy();
+    mockLocked = true;
+    await screen.rerender(tree());
+    expect(screen.queryByLabelText("To front")).toBeNull();
+    mockLocked = false;
+    await screen.rerender(tree());
+    expect(screen.queryByLabelText("To front")).toBeNull();
+  });
+
+  it("a day change clears selection", async () => {
+    const { canvas, show, tree } = await setup();
+    const note = await canvas.addText(DAY, "Today", { x: 0.5, y: 0.3 });
+    await canvas.addText(OTHER_DAY, "Tomorrow", { x: 0.5, y: 0.3 });
+    await show();
+    await tap(note.id);
+    expect(screen.getByLabelText("To front")).toBeTruthy();
+    await screen.rerender(tree(OTHER_DAY));
+    await screen.findByLabelText("Note: Tomorrow");
+    expect(screen.queryByLabelText("To front")).toBeNull();
+    await screen.rerender(tree(DAY));
+    await screen.findByLabelText("Note: Today");
+    expect(screen.queryByLabelText("To front")).toBeNull();
+  });
+});
