@@ -3,6 +3,7 @@ import type { PluginDefinition } from "@/core/plugins/types";
 
 import { getLifeStatsService } from "./lifestats-service";
 import { lifestatsRewards } from "./rewards";
+import { LifeStatsMeSection } from "./screens/me-section";
 
 declare module "@/core/events/types" {
   // Emitted (and awaited) from inside Life stats' queue: a handler must never await lifestatsSettled() or queued
@@ -19,6 +20,7 @@ export const lifestatsPlugin: PluginDefinition = {
   description: "Stats like Body, Mind and Heart that grow from the things you do.",
   icon: "stats-chart",
   rewards: lifestatsRewards,
+  meSection: { order: 20, component: LifeStatsMeSection },
   migrations: [
     {
       id: "lifestats:001",
