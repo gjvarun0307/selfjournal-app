@@ -11,6 +11,8 @@ import type { CanvasFrame, CanvasItem } from "../types";
 const LABEL_CHARS = 60;
 /** The frame resize knob's touch area, in points. */
 const KNOB = 32;
+/** How far, in points, a finger may slide and still tap; a tap has no limit by default, so a swipe would select. */
+export const TAP_MAX_DISTANCE = 10;
 
 /** Live gesture offsets, in pixels and radians, shown until the reloaded day arrives. */
 export interface Live {
@@ -100,6 +102,7 @@ export function ItemNode({
   const tap = useTapGesture({
     runOnJS: true,
     testID: `canvas-tap-${item.id}`,
+    maxDistance: TAP_MAX_DISTANCE,
     block: paperTap,
     onActivate: () => onSelect(),
   });
@@ -182,6 +185,7 @@ export function FrameNode({
   const tap = useTapGesture({
     runOnJS: true,
     testID: `canvas-tap-frame-${frame.entryId}`,
+    maxDistance: TAP_MAX_DISTANCE,
     block: paperTap,
     onActivate: () => onSelect(),
   });
@@ -246,6 +250,7 @@ export function FrameSurface({
   const tap = useTapGesture({
     runOnJS: true,
     testID: "canvas-tap-frame-surface",
+    maxDistance: TAP_MAX_DISTANCE,
     block: paperTap,
     onActivate: (e) => onTapAt({ x: (left + e.x) / pagePx, y: (top + e.y) / pagePx }),
   });

@@ -132,6 +132,22 @@ describe("CanvasEditor", () => {
     expect(screen.queryByLabelText("To front")).toBeNull();
   });
 
+  it("a finger that slides is not a tap: every select or deselect tap gives up past a short distance", async () => {
+    const { journal, canvas, show } = await setup();
+    const entry = await journal.create({ day: DAY, typeId: "journal.day", fields: { text: "Calm morning" }, photoIds: [] });
+    const note = await canvas.addText(DAY, "Sideways", { x: 0.5, y: 1.2 });
+    await show();
+    await tap(`frame-${entry.id}`);
+    // On the device a sideways swipe across an item selected it (a tap has no distance limit by default).
+    for (const id of ["canvas-tap-paper", `canvas-tap-${note.id}`, `canvas-tap-frame-${entry.id}`, "canvas-tap-frame-surface"]) {
+      // The hook hands it to the native handler as maxDist (points).
+      const max = (getByGestureTestId(id).config as { maxDist?: number }).maxDist;
+      expect({ id, max }).toEqual({ id, max: expect.any(Number) });
+      expect(max).toBeGreaterThan(0);
+      expect(max).toBeLessThanOrEqual(16);
+    }
+  });
+
   it("To front puts the lower of two overlapping items on top", async () => {
     const { canvas, show, item } = await setup();
     const lower = await canvas.addText(DAY, "Lower", { x: 0.5, y: 0.3 });
