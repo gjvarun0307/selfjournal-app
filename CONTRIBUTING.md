@@ -31,7 +31,16 @@ A plugin can add XP and achievements with `PluginDefinition.rewards` (`RewardsCo
 - `achievements`: `{ id, title, description, icon (one emoji), tier (bronze | silver | gold), hidden?, measure, target }`. `id` is `<pluginId>.<name>`, never `<pluginId>.platinum` (the host adds platinum itself). Unlocked when the best value of `measure` reaches `target` (a positive integer). No achievements that need another plugin's data.
 - `measure(ctx)` returns `{ [measureName]: number }`. Read only your own tables. Values are best-so-far: a lower number later never takes anything back. `recheckOn` lists the events after which Gamification re-runs `measure`.
 - `platinum: { title, description, icon }` (optional) names the plugin's platinum trophy, earned with all its non-hidden achievements.
+- `quiet: true` (optional): your unlocks (platinum too) still count, give XP, emit `gamification.unlocked` and show in the trophy case, but never as a banner. Life stats uses it (no rank-up banners).
 - Things only ever go up: never delete or lower anything in response to an untick, slip or deletion.
+
+## Contributing Life stats actions
+A plugin can feed Life stats with `PluginDefinition.lifeStats` (`LifeStatsContribution`, `src/core/lifestats/types.ts`); Life stats lists them through `ctx.plugins.lifeStatsSources()` without importing your plugin. The host validates them like rewards.
+- `actions`: `statAction({ id, event, points, target, key, day })`. `id` is `<pluginId>.<name>`; `points` a positive integer. `target(payload)` names what the action is about (a habit id). `day(payload)` is the day it belongs to.
+- The gain key is `"<actionId>:<key(payload)>"`: a gain is stored once per key (per mapped stat), so a re-sent event or an untick and re-tick pays nothing new. Make `key` unique per action (`${habitId}:${day}`).
+- `targets(ctx)` returns the items users can map to stats: `{ actionId, id, label, emoji, hint?, archived? }`. Read only your own tables.
+- `hint` (`discipline | body | mind | heart | craft`) is the stat a target is suggested for. `suggestOn` lists events (a new habit) after which Life stats looks for unseen targets to suggest. A target Life stats has already seen is never suggested again, so a mapping the user cleared stays cleared.
+- Never take points away: don't delete or lower anything on an untick, slip, archive or deletion. Only time lowers a stat.
 
 ## Me sections and overlays
 - `meSection: { order, component }` puts a section on the Me screen while the plugin is on (sorted by `order`, then plugin order). `component` takes no props; read what it needs from the app hooks.

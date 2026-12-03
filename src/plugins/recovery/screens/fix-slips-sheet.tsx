@@ -1,4 +1,4 @@
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import type { DayKey } from "@/core/days/days";
 import { shortDate } from "@/core/days/format";
@@ -30,7 +30,7 @@ export function FixSlipsSheet({
       <Text accessibilityRole="header" style={{ color: colors.text, fontSize: font.title, fontWeight: "600" }}>
         Logged days
       </Text>
-      <ScrollView style={{ maxHeight: (space.xxl + space.lg) * 6 }}>
+      <View>
         {slips.map((day) => {
           const date = shortDate(day, today);
           return (
@@ -47,7 +47,7 @@ export function FixSlipsSheet({
             </View>
           );
         })}
-      </ScrollView>
+      </View>
       <PillButton label="Done" variant="outline" onPress={onClose} />
     </Sheet>
   );
