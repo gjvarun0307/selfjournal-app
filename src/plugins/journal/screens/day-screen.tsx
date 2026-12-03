@@ -52,9 +52,9 @@ export function JournalDayScreen({ initialDay }: { initialDay?: DayKey }) {
   }
   const day = picked ?? today;
 
-  // The saved view; Cards until it loads.
+  // The saved view; null until it loads, so neither body shows before then.
   const canvasService = useCanvas();
-  const [view, setViewState] = useState<JournalView>("cards");
+  const [view, setViewState] = useState<JournalView | null>(null);
   useEffect(() => {
     let live = true;
     const load = () => {
@@ -157,44 +157,44 @@ export function JournalDayScreen({ initialDay }: { initialDay?: DayKey }) {
         ) : null}
       </View>
 
-      {inCanvas ? (
+      {view === null ? null : inCanvas ? (
         <CanvasEditor day={day} />
       ) : (
         <>
-            <FlatList
-              style={{ flex: 1 }}
-              data={entries ?? []}
-              keyExtractor={(e) => e.id}
-              contentContainerStyle={{ padding: space.lg, gap: space.md, flexGrow: 1 }}
-              renderItem={({ item }) => <EntryCard entry={item} type={host.entryType(item.typeId)} onPress={() => router.push({ pathname: "/journal/[id]", params: { id: item.id } })} />}
-              ListEmptyComponent={
-                entries ? (
-                  <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: space.xl }}>
-                    <Text style={{ color: colors.textMuted, fontSize: font.body, textAlign: "center" }}>{EMPTY_DAY_COPY}</Text>
-                  </View>
-                ) : undefined
-              }
-            />
+          <FlatList
+            style={{ flex: 1 }}
+            data={entries ?? []}
+            keyExtractor={(e) => e.id}
+            contentContainerStyle={{ padding: space.lg, gap: space.md, flexGrow: 1 }}
+            renderItem={({ item }) => <EntryCard entry={item} type={host.entryType(item.typeId)} onPress={() => router.push({ pathname: "/journal/[id]", params: { id: item.id } })} />}
+            ListEmptyComponent={
+              entries ? (
+                <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: space.xl }}>
+                  <Text style={{ color: colors.textMuted, fontSize: font.body, textAlign: "center" }}>{EMPTY_DAY_COPY}</Text>
+                </View>
+              ) : undefined
+            }
+          />
 
-            <View style={{ padding: space.lg }}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Add entry"
-                onPress={() => router.push({ pathname: "/journal/new", params: { day } })}
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: space.sm,
-                  paddingVertical: space.md,
-                  borderRadius: radius.pill,
-                  backgroundColor: colors.accent,
-                }}
-              >
-                <Ionicons name="add" size={space.xl} color={colors.accentText} />
-                <Text style={{ color: colors.accentText, fontSize: font.body, fontWeight: "600" }}>Add entry</Text>
-              </Pressable>
-            </View>
+          <View style={{ padding: space.lg }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Add entry"
+              onPress={() => router.push({ pathname: "/journal/new", params: { day } })}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: space.sm,
+                paddingVertical: space.md,
+                borderRadius: radius.pill,
+                backgroundColor: colors.accent,
+              }}
+            >
+              <Ionicons name="add" size={space.xl} color={colors.accentText} />
+              <Text style={{ color: colors.accentText, fontSize: font.body, fontWeight: "600" }}>Add entry</Text>
+            </Pressable>
+          </View>
         </>
       )}
     </View>

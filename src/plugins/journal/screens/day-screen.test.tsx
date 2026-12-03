@@ -180,6 +180,19 @@ describe("JournalDayScreen", () => {
   });
 
   describe("Cards and Canvas", () => {
+    it("shows neither body until the saved view loads", async () => {
+      const { view, canvas } = await setup();
+      let resolve!: (v: "cards" | "canvas") => void;
+      jest.spyOn(canvas, "view").mockReturnValue(new Promise((r) => (resolve = r)));
+      await view();
+      await act(async () => undefined);
+      expect(screen.queryByLabelText("Add entry")).toBeNull();
+      expect(screen.queryByLabelText("Add to the page")).toBeNull();
+      expect(screen.getByLabelText("Previous day")).toBeTruthy();
+      await act(async () => resolve("canvas"));
+      expect(await screen.findByLabelText("Add to the page")).toBeTruthy();
+    });
+
     it("opens on Cards, switches to Canvas, and a fresh render opens on Canvas", async () => {
       const { view } = await setup();
       const first = await view();
@@ -233,9 +246,14 @@ describe("JournalDayScreen", () => {
 
     it("ignores an invalid day", async () => {
       const { tree } = await setup();
-      await render(tree("2026-13-45"));
+      const past = shiftDay(today(), -3);
+      const view = await render(tree(past));
       await screen.findByText(EMPTY_DAY_COPY);
-      expect(screen.getByLabelText("Next day").props.accessibilityState).toMatchObject({ disabled: true });
+      expect(screen.getByLabelText("Next day").props.accessibilityState).toMatchObject({ disabled: false });
+      await view.rerender(tree("2026-13-45" as DayKey));
+      await screen.findByText(EMPTY_DAY_COPY);
+      expect(screen.getByLabelText("Next day").props.accessibilityState).toMatchObject({ disabled: false });
+      expect(screen.getByLabelText("Today")).toBeTruthy();
     });
   });
 });
