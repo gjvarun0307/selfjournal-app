@@ -252,6 +252,19 @@ describe("CanvasEditor", () => {
     expect(after.touched).toBe(true);
   });
 
+  it("pinch and twist run alongside the page scroll, so a scroll that starts first never cancels them", async () => {
+    const { show } = await setup();
+    await show();
+    // On the device a second finger that lands a moment after the first lost the pinch to the scroll.
+    const scroll = getByGestureTestId("canvas-scroll") as unknown as { gestureRelations: { simultaneousHandlers: number[]; waitFor: number[] } };
+    const { simultaneousHandlers, waitFor } = scroll.gestureRelations;
+    expect(simultaneousHandlers).toEqual(
+      expect.arrayContaining([getByGestureTestId("canvas-pinch").handlerTag, getByGestureTestId("canvas-rotate").handlerTag]),
+    );
+    // A one-finger drag on the selection still wins over the scroll.
+    expect(waitFor).toEqual(expect.arrayContaining([getByGestureTestId("canvas-pan").handlerTag]));
+  });
+
   it("drags a selected frame with the items inside it, and resizes it from the knob", async () => {
     const { journal, canvas, show } = await setup();
     const entry = await journal.create({ day: DAY, typeId: "journal.day", fields: { text: "Calm morning" }, photoIds: [] });

@@ -303,6 +303,8 @@ export function CanvasEditor({ day }: { day: DayKey }) {
           testID="canvas-scroll"
           style={{ flex: 1 }}
           requireToFail={[pan, resize]}
+          // A second finger that lands a moment after the first would otherwise lose the pinch to the scroll.
+          simultaneousWith={[pinch, rotate]}
           scrollEventThrottle={16}
           onScroll={(e) => {
             scrollY.current = e.nativeEvent.contentOffset.y;
