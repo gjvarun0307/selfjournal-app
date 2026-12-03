@@ -1,0 +1,130 @@
+# Plan 6 (Life stats): outcome and handoff
+
+*Completed 2026-12-02 on branch `plan-06-lifestats` (not merged, not pushed). The final whole-branch review has not run yet.*
+
+**Status:** all 9 tasks done (commits `7883b14..eb8bc6e` plus this `docs:` commit). 816 tests pass (99 suites), `tsc` is clean and `npx expo lint` reports 0 problems. Task 9's on-device checks on the Android emulator (`Medium_Phone`, emulator-5554, dev build rebuilt for `react-native-svg`, Metro on 8082): all 8 brief checks pass. The Task 7 keyboard check that jest couldn't cover **fails in part**: a sheet's bottom ~210 px stays under the soft keyboard (see "Sheet and the soft keyboard"). No app code changed in Task 9.
+
+**Waiting on the user:** the numbers checkpoint below (§5 of the spec). Every number is one constant in `src/plugins/lifestats/numbers.ts`, so a change is a one-line edit.
+
+## What was built beyond the plan
+
+- `src/core/ui/sheet.tsx` (Task 7 fix rounds): the panel sits in a `KeyboardAvoidingView` and its content scrolls (`maxHeight` 92%), so a sheet with a text field isn't covered by the keyboard on edge-to-edge Android. `recovery/screens/fix-slips-sheet.tsx` lost its inner ScrollView (the Sheet's own scroll handles long lists). CLAUDE.md notes "don't nest a vertical ScrollView in a Sheet".
+- Ruling R1: Task 6 created `src/app/lifestats/index.tsx` and a minimal stats screen so the Me section's `router.push("/lifestats")` type-checks; Task 7 grew it.
+- CONTRIBUTING gained "Contributing Life stats actions" (Task 1, with T1-m1's "a seen target is never suggested again" added in Task 3).
+
+## On-device results
+
+Run on 2026-12-02 on emulator-5554. `npx expo prebuild --clean` and `npx expo run:android` ran (the installed APK's md5 matches `android/app/build/outputs/apk/debug/app-debug.apk`, which contains `lib/arm64-v8a/libreact_codegen_rnsvg.so`); the merged manifest still has `android:allowBackup="false"`. Metro was restarted with `npx expo start --port 8082` (no `CI=1`). The app data was reset with `pm clear` so the checks start from the five defaults; checks 1–6 ran without a PIN (so screenshots work) and check 7 after setting PIN 2468. Screens were read with `uiautomator dump --compressed` and screenshots, and driven with `adb shell input`.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Me shows Life stats under Gamification: a pentagon, five stats at rank 1 | Pass | Me: Level card, Recent trophies, Trophy case, then "Life stats", "Grows with what you do, and settles when you rest.", the chart (`Life stats: Discipline rank 1, Body rank 1, Mind rank 1, Heart rank 1, Craft rank 1`), five rows "Rank 1", then Settings. Screenshot: a regular pentagon at the inner ring, emoji labels 🎯 💪 🧠 💛 🛠️ clockwise from the top. |
+| 2 | New habit "Go for a walk" → Feeds shows it on Body; tick → Body's bar moves | Pass | Starter "Go for a walk", Every day, saved. `/lifestats/feeds`: Journal "Write a journal entry, feeds Heart"; Habits "Go for a walk, feeds Body" (suggested from the 🚶 emoji). Ticked today → Me: Body's bar at about 20% (10 / 50) and the Body vertex out past the others; the rest unchanged. |
+| 3 | Remap to Mind; tick another day → Mind moves, Body keeps its points | Pass | Feeds sheet "Go for a walk feeds…": Body off, Mind on → row reads "feeds Mind". Calendar → Dec 1 → Mark done ("Marked done."). Me: Body's bar still about 20%, Mind's about 19% (10 × 0.97 for yesterday), both vertices out. |
+| 4 | Rename Heart → "Kindness" with a new emoji: chart label and row follow | Pass | Edit sheet: name "Kindness", emoji 🌿 from the emoji sheet, Save. `/lifestats` row "Kindness, rank 1, edit"; Me chart label `… Kindness rank 1 …`, the axis label is 🌿 and the row "🌿 Kindness". |
+| 5 | Remove Craft → square; Add a stat → bring back Craft → pentagon; add a 6th → hexagon | Pass | Remove → inline confirm "Remove Craft? Its points are kept if you bring it back." → Remove: Me shows a square (diamond) with 🎯 💪 🧠 🌿. Add a stat sheet: "Removed stats · 🛠️ Craft · Bring back" → five rows again on `/lifestats`. New stat "Play" (⭐) → Add: six rows, "Add a stat" gone (6 is the maximum), Me shows a hexagon with ⭐ after 🛠️. (Me wasn't opened between bring-back and the 6th stat; the 5-axis shape is the same code path as check 1.) |
+| 6 | Life stats off → no Me section, ticks add nothing; on → section returns | Pass | Settings › Plugins › Life stats off: Me shows only the Gamification card and Settings. A Journal entry ("while-off", which feeds Kindness) saved while off. On again (same run, no restart): the section is back with the same six stats; Kindness's bar empty (no back-pay). A second entry while on → Kindness's bar at about 10% (5 / 50). |
+| 7 | Lock with the edit sheet open → only the PIN pad; after unlocking the sheet is closed | Pass | PIN 2468 set. `/lifestats` → Body's edit sheet open ("Edit stat", "Body", Remove) → Home at 20:36:30 → relaunch at 20:37:13 (past the 30 s grace). Compressed dump: only "Welcome back", the PIN digits, Unlock, Forgot PIN? (and the dev-client Tools button). A full dump had no "Edit stat". After the PIN: `/lifestats` with the rows and no sheet. |
+| 8 | DB still encrypted | Pass | `adb exec-out run-as app.selfjournal head -c 16 files/SQLite/selfjournal.db \| xxd` → `649c 9943 574f 9eb6 2389 2175 954a 4dd5`, not "SQLite format 3". |
+
+### Sheet and the soft keyboard (Task 7 device check)
+
+**Fail (in part).** The emulator has a hardware keyboard, so Gboard first showed only its floating toolbar (no inset, not a real test). With the docked on-screen keyboard (Gboard restarted; `mGivenContentInsets` top 1454, touchable region from y 1517):
+- **Edit stat sheet** (name field focused): the panel moves up and the field and **Save** are above the keyboard, but **Remove** is under it. `sheet-scroll` bounds are `[0,842][1080,1727]` while the keyboard starts at y 1517, so about 210 px of the panel is behind the keyboard. Remove is at `[63,1476][1017,1602]`.
+- **Add a stat sheet** (new stat name focused): the field is visible but the **Add** button is cut off at the keyboard's top edge and can't be reached without closing the keyboard. `sheet-scroll` again ends at y 1727.
+- The panel doesn't scroll there: its content fits its own (too tall) box, and a drag on the panel closed the keyboard.
+- **Probable cause:** the gap (210 px) equals the `KeyboardAvoidingView`'s own top offset (`sheet-keyboard-avoider` bounds start at y 210, under the stack header). `KeyboardAvoidingView` pads by the keyboard's overlap measured against its frame, and that frame is offset by the header here, so the padding is short by the header height. A `keyboardVerticalOffset` (or measuring in window coordinates) should fix it; on a tab screen the offset would differ again.
+- Related: tapping the emoji button while the name field has the keyboard up opens the emoji sheet **under** the keyboard (only its preview shows), and keys typed then still go to the name field behind. Dismissing the keyboard before opening the emoji sheet would avoid it.
+
+Other things seen on device:
+- Metro logs a third require cycle at boot, the same shape as Gamification's (M9 in Plan 5): `app-provider → plugins/index → lifestats/index → screens/me-section → use-lifestats → app-provider`. Harmless while the imports are used only inside render or hooks.
+- With six stats a 0.2-rank difference (10 points) is hard to see in the hexagon; the rows' bars show it clearly.
+- The shared emoji sheet's starter row includes ❤️ (red). Life stats' own default is 💛; the starter list is core's.
+- The emulator data now holds: PIN 2468, habit "Go for a walk" (Mind), six stats (Discipline, Body, Mind, Kindness 🌿, Craft, Play ⭐), two Journal entries today.
+
+## Decisions made in the plan
+
+| # | Decision |
+|---|---|
+| D1 | Decay keeps 97% a day, computed from the gain log at read time; nothing runs or is stored per day. (The parent spec said "fixed points a day with a ceiling": part of the checkpoint below.) |
+| D2 | Contract in `src/core/lifestats/types.ts`, validated in the host like `rewards`; `ctx.plugins.lifeStatsSources()` lists every plugin with `lifeStats` and its `enabled`. |
+| D3 | Gain key `"<actionId>:<action.key(payload)>"`, primary key `(key, stat_id)`, insert-or-ignore. Gains go to the stats mapped at the time of the event; a remap never moves old gains. |
+| D4 | Life stats handlers only enqueue and return; `lifestatsSettled()` for tests; `lifestats.changed` is emitted from inside the queue after the gain commits. |
+| D5 | Suggestions via `suggestOn` (Habits `habit.created`, Recovery `recovery.created`), at activation and on any plugin toggle; a seen target (`lifestats_seen`) is never re-suggested. |
+| D6 | Routes `/lifestats` and `/lifestats/feeds`; Me section `order: 20`. |
+| D7 | The radar plots rank + progress (1.0–5.0) per shown stat, clockwise from the top in `position` order. |
+
+## Decisions made during the build (check these)
+
+| # | Decision | Why | If wrong |
+|---|---|---|---|
+| R1 | Task 6 creates `src/app/lifestats/index.tsx` and a minimal read-only stats screen; Task 7 extends it. | `typedRoutes`: the Me section's push to `/lifestats` fails `tsc` until the route exists (spec §6.5 needs it anyway). | Task 7 rewrites a small screen. |
+| R2 | The "What feeds each stat" row on `/lifestats` came in Task 8 with its route, not Task 7. | Same `typedRoutes` reason. | None. |
+| R3 | The "points equal `POINTS`" assertion lives in `src/plugins/index.test.ts` (the `ALL_PLUGINS` harness), not `lifestats/index.test.ts`. | Keeps "Life stats imports nothing from other plugins". | None. |
+| R4 | The Task 2 example "100-point gain 60 days ago → 16.1" was replaced by 30 × 0.97^60 ≈ 4.8 plus a test that 100 in a day counts 30. | Spec §6.4 caps per day before decay; the plan's example ignored the cap. | One test value. |
+| R5 | `setMapping` replaces a target's whole set, removed-stat mappings included; the feeds screen passes only shown stats, so editing a target drops its removed-stat mappings. Untouched targets keep them for a restore. | Spec §6.1 keeps a removed stat's mappings, §6.3 caps at 2. | A restored stat loses a mapping on targets edited while it was removed. |
+| R6 | Task 5's host integration test (a Gamification unlock) lives in `src/plugins/index.test.ts`, not `lifestats/rewards.test.ts`. | Keeps "Life stats imports nothing from gamification" without another M8-style exception. | None. |
+
+## Deferred findings
+
+From the task reviews (minor, not fixed):
+- T1-m2 (`statAction` casts via `unknown`; mandated by the plan), m3 (the validator doesn't check `suggestOn`/targets).
+- T2-m1 (no test pins day 400 as inclusive), m2 (gains dated in the future aren't merged into today before the cap; they count at full value, = T3-m4; nothing dates gains ahead today), m3 (`radarVertices` doesn't clamp above the max), m4 (`rankOf` `it.each` title `%d`).
+- T3-m1 (no test that a turned-off source's targets aren't marked seen and are suggested once it's on, or that a toggle triggers a sync), m2 (no test that user edits notify listeners), m3 (a write notifies inside its queued task, so a throwing listener rejects an edit that did commit), m4 (= T2-m2), m6 (R5 handling, done in Task 8).
+- T4-m1 (an invisible U+FE0F literal in `habits/lifestats.ts:133`; write it as an escape), m2 (skin-toned or compound emoji fall through to the word match), m3 (`archived_at = 1` in a test), m4 (Journal test passes `{}` as `ctx`). Also "Jest did not exit" once on `src/plugins/index` run alone; not reproduced with `--detectOpenHandles`, probably older.
+- T5-m1 (no `measure` test excluding a removed stat or taking the min across several stats), m2 (the host test doesn't assert rank-five absent).
+- T6-m1 (**a11y**: the Me card's Pressable label "Life stats, open" probably hides the chart's and rows' rank labels from TalkBack; for the final review), m2 (4-axis side labels about 1.6 px past the box), m3 (the axis-count test only checks it doesn't throw), m4 (fewer than 3 stats draws a degenerate chart; the section renders nothing until the first load), m5 (a test hard-codes the 5 defaults).
+- T7: no tests for the failure path, the busy guard, the 20-character cap or nested Back; the add sheet isn't opened in the lock test; a redundant `run(async …)` wrapper; a stale `editing` snapshot while the sheet is open (seen on device: text typed and then abandoned by closing the sheet was still in the field when the same stat's sheet opened again); `sheet.tsx` has unrelated reformatted lines; T7-m1 the handle-to-content gap is now sm + md (was md). The keyboard padding is the device check above.
+- T8-m1 (an intent for a stat removed while its save is pending never clears), m2 (a failed save with two queued saves flickers or keeps the first change), m3 (the toggle doesn't enforce the cap itself; the disabled Switch does), m4 (a shadowed `live`); no tests for the in-flight ignore or a failed save; the empty state shows only the intro line; `shownIds` is O(n²) in the chip loop.
+
+From Task 9's device run:
+- **K1 (Important):** Sheet keyboard padding is short by the avoider's top offset (about 210 px under a stack header); "Add" on the add-stat sheet and "Remove" on the edit sheet sit under the keyboard. Details above.
+- **K2 (Minor):** the emoji button in a sheet opens the emoji sheet under an open keyboard.
+- **K3 (Minor):** a third boot require cycle through `lifestats/index → me-section → use-lifestats → app-provider` (same as Plan 5's M9).
+
+## Numbers checkpoint (for the user to sign off)
+
+These are the spec's §5 numbers, as they are in `src/plugins/lifestats/numbers.ts`:
+
+| What | Value | Constant |
+|---|---|---|
+| A habit ticked (any day) | 10 points to each stat it feeds | `POINTS.habitTick = 10` |
+| A clean day in recovery (per behaviour) | 10 points | `POINTS.cleanDay = 10` |
+| A journal entry written | 5 points | `POINTS.journalEntry = 5` |
+| Most a stat can gain in one day | 30 points (more that day adds nothing to that stat) | `DAILY_CAP = 30` |
+| How fast a stat settles | keeps 97% a day (about 3% a day; half-life about 23 days) | `KEEP = 0.97` |
+| Ranks | rank 1 from 0, rank 2 at 50, rank 3 at 150, rank 4 at 300, rank 5 at 500 points | `RANK_THRESHOLDS = [0, 50, 150, 300, 500]` |
+| How far back points count | 400 days (older ones weigh less than 0.0001%) | `WINDOW_DAYS = 400` |
+| Stats one action can feed | 0 to 2, each gets the full points | `MAX_STATS_PER_TARGET = 2` |
+| Stats shown | 3 to 6 (5 to start) | `MIN_STATS = 3`, `MAX_STATS = 6` |
+
+A stat never shows below rank 1, a drop is never announced, and nothing you do lowers it: only time does.
+
+### What that feels like (simulated with the real `statPoints` and `rankOf`)
+
+Each line is one stat fed only by what's described, counted day by day:
+
+- **One daily habit** (10 a day): rank 2 on day 6, rank 3 on day 20, rank 4 on day 76 (about 2½ months). It then settles at about 333 points, just above rank 4, and stays there. One action alone never reaches rank 5.
+  - After 30 days (rank 3, 200 points), a **2-week break**: still rank 3 after a week, rank 2 after two weeks (130), back to rank 1 after about 46 days off. Two weeks of the habit again brings it back to where it was (rank 3, 201).
+  - After 90 days (just into rank 4, 312), a **2-week break**: rank 3 after a week (252) and still rank 3 after two weeks (204); rank 2 after a month; rank 1 after about 2 months off. Two weeks back on gives rank 3 at 249, a little under where it stopped.
+- **A walk 4 times a week** (10 each): rank 2 on day 9, rank 3 on day 51, then settles around 180–190 points, mid rank 3.
+- **The same habit 2 days in 3**: rank 3 on day 35, about 205 at day 90, settling around 220 (mid rank 3).
+- **A journal entry every day** (5 a day): rank 2 on day 12, rank 3 on day 76, settles around 166, just into rank 3.
+- **Two daily actions on one stat** (20 a day): rank 2 on day 3, rank 3 on day 9, rank 4 on day 20, rank 5 on day 46 (about 6½ weeks), settling around 667.
+- **Stopping everything from rank 5:**
+  - from two daily actions for 90 days (624 points): rank 4 after 8 days, rank 3 after 25, rank 2 after 47, rank 1 after 83 (about 12 weeks).
+  - from the most a stat can hold (30 a day for a year, 1000 points): rank 4 after 23 days, rank 3 after 40, rank 2 after 63, rank 1 after 99.
+
+The spec's own estimates hold (daily habit 6 / 20 / ~2½ months; 4 a week 9 days and rank 3; two actions 9 days / 20 days / 6½ weeks; back to rank 1 in about 3 months). The one spread: "rank 4 after 10–17 days" from rank 5 is 8–23 days depending on how far above 500 the stat was.
+
+**Questions for the sign-off:**
+1. Is it right that a single daily habit tops out at rank 4, and rank 5 needs two things feeding one stat (or 15+ points a day on average)?
+2. Is a 2-week break costing about one rank (from rank 3–4) the right amount, or should stats settle more slowly (e.g. keep 98% a day: half-life about 34 days)?
+3. Journal entries at 5 points: a daily entry reaches rank 3 only after about 2½ months. Keep, or raise to 10?
+4. Plan decision D1 replaced the parent spec's "fixed points a day with a ceiling" with the 97% keep. Keep the percentage?
+
+## Must do at the start of Plan 7 (Canvas + frames)
+
+- Fix or rule on K1 (Sheet keyboard padding) in the final review of this branch before merging: Plan 7's sheets (sticker tray, templates) will have the same problem.
+- Life stats emits `lifestats.changed { statIds, day }` from inside its queue: a handler must enqueue and return (CLAUDE.md gotcha). Gamification already rechecks on it.
+- `gamification.unlocked { achievementId, pluginId, tier, day }` remains the hook for achievement stickers; Life stats' rank trophies (Rank up, Well rounded, Rank five, All-rounder) now fire it too.
