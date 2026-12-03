@@ -38,7 +38,7 @@ A plugin can feed Life stats with `PluginDefinition.lifeStats` (`LifeStatsContri
 - `actions`: `statAction({ id, event, points, target, key, day })`. `id` is `<pluginId>.<name>`; `points` a positive integer. `target(payload)` names what the action is about (a habit id). `day(payload)` is the day it belongs to.
 - The gain key is `"<actionId>:<key(payload)>"`: a gain is stored once per key (per mapped stat), so a re-sent event or an untick and re-tick pays nothing new. Make `key` unique per action (`${habitId}:${day}`).
 - `targets(ctx)` returns the items users can map to stats: `{ actionId, id, label, emoji, hint?, archived? }`. Read only your own tables.
-- `hint` (`discipline | body | mind | heart | craft`) is the stat a target is suggested for. `suggestOn` lists events (a new habit) after which Life stats looks for unseen targets to suggest.
+- `hint` (`discipline | body | mind | heart | craft`) is the stat a target is suggested for. `suggestOn` lists events (a new habit) after which Life stats looks for unseen targets to suggest. A target Life stats has already seen is never suggested again, so a mapping the user cleared stays cleared.
 - Never take points away: don't delete or lower anything on an untick, slip, archive or deletion. Only time lowers a stat.
 
 ## Me sections and overlays
