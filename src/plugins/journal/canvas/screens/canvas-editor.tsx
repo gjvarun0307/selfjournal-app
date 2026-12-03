@@ -1,7 +1,6 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { useLayoutEffect, useRef, useState } from "react";
-import { Pressable, Text, useWindowDimensions, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import {
   GestureDetector,
   ScrollView,
@@ -16,7 +15,7 @@ import { scheduleOnRN } from "react-native-worklets";
 
 import { useHost, useMedia } from "@/core/app-provider";
 import type { DayKey } from "@/core/days/days";
-import { Sheet, sheetBehindProps } from "@/core/ui/sheet";
+import { sheetBehindProps } from "@/core/ui/sheet";
 import { useChanged } from "@/core/ui/use-changed";
 import { useAppLock } from "@/screens/lock";
 import { useTheme } from "@/theme/use-theme";
@@ -25,11 +24,13 @@ import { carriedBy } from "../canvas-service";
 import { applyPinch, itemAt } from "../geometry";
 import type { CanvasItem, Transform } from "../types";
 import { useCanvas, useCanvasDay } from "../use-canvas";
+import { AddButton, AddSheet } from "./add-sheet";
 import { CanvasPage } from "./canvas-page";
 import { FrameNode, FrameSurface, itemLabel, ItemNode, resetLive, type Live } from "./canvas-nodes";
 import { NoteSheet } from "./note-sheet";
 import { SelectionBar } from "./selection-bar";
 
+const PHOTO_FAILED_COPY = "Photos couldn't be opened just now.";
 export const EMPTY_CANVAS_COPY = "A blank page. Add an entry, a note or a photo.";
 
 type Selection = { kind: "item"; id: string } | { kind: "frame"; entryId: string } | null;
@@ -51,7 +52,7 @@ const transformOf = (i: CanvasItem): Transform => ({ x: i.x, y: i.y, w: i.w, h: 
  * photo; a new note or photo lands at the centre of the visible part of the page, selected.
  */
 export function CanvasEditor({ day }: { day: DayKey }) {
-  const { colors, space, radius, font } = useTheme();
+  const { colors, space, font } = useTheme();
   const host = useHost();
   const canvas = useCanvas();
   const loaded = useCanvasDay(day);
@@ -62,6 +63,7 @@ export function CanvasEditor({ day }: { day: DayKey }) {
   const [confirming, setConfirming] = useState(false);
   const [adding, setAdding] = useState(false);
   const [note, setNote] = useState<NoteDraft>(null);
+  const [photoNote, setPhotoNote] = useState<string | null>(null);
 
   // Nothing in an open sheet is saved when the app locks.
   if (useChanged(locked) && locked) {
@@ -69,10 +71,12 @@ export function CanvasEditor({ day }: { day: DayKey }) {
     setConfirming(false);
     setAdding(false);
     setNote(null);
+    setPhotoNote(null);
   }
   if (useChanged(day)) {
     setPicked(null);
     setConfirming(false);
+    setPhotoNote(null);
   }
 
   const dx = useSharedValue(0);
@@ -261,14 +265,25 @@ export function CanvasEditor({ day }: { day: DayKey }) {
   };
   const addPhoto = () => {
     setAdding(false);
+    setPhotoNote(null);
     const at = centre();
     run(
       (async () => {
-        const [uri] = await pickImages(1);
-        if (!uri) return;
-        const record = await media.importImage(uri);
-        const added = await canvas.addPhoto(day, record.id, at);
-        select({ kind: "item", id: added.id });
+        try {
+          const [uri] = await pickImages(1);
+          if (!uri) return;
+          const record = await media.importImage(uri);
+          try {
+            const added = await canvas.addPhoto(day, record.id, at);
+            select({ kind: "item", id: added.id });
+          } catch (e) {
+            await media.remove([record.id]).catch(() => undefined);
+            throw e;
+          }
+        } catch (e) {
+          console.warn("[Journal] could not add a photo", e);
+          setPhotoNote(PHOTO_FAILED_COPY);
+        }
       })(),
     );
   };
@@ -367,76 +382,49 @@ export function CanvasEditor({ day }: { day: DayKey }) {
             </View>
           </GestureDetector>
         </ScrollView>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Add to the page"
-          onPress={() => setAdding(true)}
-          style={({ pressed }) => ({
-            position: "absolute",
-            right: space.lg,
-            bottom: space.lg,
-            width: space.xxl + space.xl,
-            height: space.xxl + space.xl,
-            alignItems: "center",
-            justifyContent: "center",
-            borderRadius: radius.pill,
-            backgroundColor: colors.accent,
-            transform: [{ scale: pressed ? 0.95 : 1 }],
-          })}
-        >
-          <Ionicons name="add" size={space.xl + space.xs} color={colors.accentText} />
-        </Pressable>
+        {photoNote ? (
+          <Text
+            accessibilityLiveRegion="polite"
+            style={{
+              position: "absolute",
+              left: space.lg,
+              right: space.xxl + space.xl + space.lg * 2,
+              bottom: space.lg,
+              color: colors.textMuted,
+              fontSize: font.small,
+            }}
+          >
+            {photoNote}
+          </Text>
+        ) : null}
+        <AddButton onPress={() => setAdding(true)} />
       </View>
       {item || frame ? (
-        <SelectionBar
-          day={loaded}
-          item={item}
-          frame={frame}
-          confirming={confirming}
-          canvas={canvas}
-          run={run}
-          onConfirm={setConfirming}
-          onEditNote={(target) => setNote({ id: target.id, body: target.body ?? "" })}
-          onDone={() => select(null)}
-        />
+        <View {...sheetBehindProps(adding || note !== null)}>
+          <SelectionBar
+            day={loaded}
+            item={item}
+            frame={frame}
+            confirming={confirming}
+            canvas={canvas}
+            run={run}
+            onConfirm={setConfirming}
+            onEditNote={(target) => setNote({ id: target.id, body: target.body ?? "" })}
+            onDone={() => select(null)}
+          />
+        </View>
       ) : null}
-      <Sheet visible={adding} onClose={() => setAdding(false)}>
-        <AddRow icon="document-text-outline" label="Entry" onPress={addEntry} />
-        <AddRow
-          icon="create-outline"
-          label="Text note"
-          onPress={() => {
-            setAdding(false);
-            setNote({ id: null, body: "" });
-          }}
-        />
-        <AddRow icon="image-outline" label="Photo" onPress={addPhoto} />
-      </Sheet>
+      <AddSheet
+        visible={adding}
+        onClose={() => setAdding(false)}
+        onEntry={addEntry}
+        onNote={() => {
+          setAdding(false);
+          setNote({ id: null, body: "" });
+        }}
+        onPhoto={addPhoto}
+      />
       <NoteSheet visible={note !== null} initial={note?.body} onSave={saveNote} onClose={() => setNote(null)} />
     </View>
-  );
-}
-
-/** One choice in the + sheet. */
-function AddRow({ icon, label, onPress }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) {
-  const { colors, space, radius, font } = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        flexDirection: "row",
-        alignItems: "center",
-        gap: space.md,
-        minHeight: space.xxl + space.lg,
-        paddingHorizontal: space.md,
-        borderRadius: radius.md,
-        backgroundColor: pressed ? colors.border : undefined,
-      })}
-    >
-      <Ionicons name={icon} size={font.title} color={colors.textMuted} />
-      <Text style={{ color: colors.text, fontSize: font.body, fontWeight: "600" }}>{label}</Text>
-    </Pressable>
   );
 }
