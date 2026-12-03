@@ -2,13 +2,13 @@
 
 *Completed 2026-12-02 on branch `plan-06-lifestats` (not merged, not pushed). The final whole-branch review has not run yet.*
 
-**Status:** all 9 tasks done (commits `7883b14..eb8bc6e` plus this `docs:` commit). 816 tests pass (99 suites), `tsc` is clean and `npx expo lint` reports 0 problems. Task 9's on-device checks on the Android emulator (`Medium_Phone`, emulator-5554, dev build rebuilt for `react-native-svg`, Metro on 8082): all 8 brief checks pass. The Task 7 keyboard check that jest couldn't cover **fails in part**: a sheet's bottom ~210 px stays under the soft keyboard (see "Sheet and the soft keyboard"). No app code changed in Task 9.
+**Status:** all 9 tasks done (commits `7883b14..eb8bc6e`, Task 9's `5c4ddd5`, the K1 fix `5a98ea9` and this `docs:` update). 820 tests pass (99 suites), `tsc` is clean and `npx expo lint` reports 0 problems. Task 9's on-device checks on the Android emulator (`Medium_Phone`, emulator-5554, dev build rebuilt for `react-native-svg`, Metro on 8082): all 8 brief checks pass. The Task 7 keyboard check that jest couldn't cover failed at first (a sheet's bottom ~210 px stayed under the soft keyboard, K1). Task 9's fix round 1 fixed it in `src/core/ui/sheet.tsx`, and it **passes** on re-check (see "Sheet and the soft keyboard").
 
 **Waiting on the user:** the numbers checkpoint below (§5 of the spec). Every number is one constant in `src/plugins/lifestats/numbers.ts`, so a change is a one-line edit.
 
 ## What was built beyond the plan
 
-- `src/core/ui/sheet.tsx` (Task 7 fix rounds): the panel sits in a `KeyboardAvoidingView` and its content scrolls (`maxHeight` 92%), so a sheet with a text field isn't covered by the keyboard on edge-to-edge Android. `recovery/screens/fix-slips-sheet.tsx` lost its inner ScrollView (the Sheet's own scroll handles long lists). CLAUDE.md notes "don't nest a vertical ScrollView in a Sheet".
+- `src/core/ui/sheet.tsx` (Task 7 fix rounds, Task 9 fix round 1): the panel is padded by how far the keyboard reaches into the sheet, measured in window coordinates (`keyboardOverlap`), and its content scrolls (`maxHeight` 92%), so a sheet with a text field isn't covered by the keyboard on edge-to-edge Android, under a stack header or above a tab bar. `recovery/screens/fix-slips-sheet.tsx` lost its inner ScrollView (the Sheet's own scroll handles long lists). CLAUDE.md notes "don't nest a vertical ScrollView in a Sheet".
 - Ruling R1: Task 6 created `src/app/lifestats/index.tsx` and a minimal stats screen so the Me section's `router.push("/lifestats")` type-checks; Task 7 grew it.
 - CONTRIBUTING gained "Contributing Life stats actions" (Task 1, with T1-m1's "a seen target is never suggested again" added in Task 3).
 
@@ -29,18 +29,31 @@ Run on 2026-12-02 on emulator-5554. `npx expo prebuild --clean` and `npx expo ru
 
 ### Sheet and the soft keyboard (Task 7 device check)
 
-**Fail (in part).** The emulator has a hardware keyboard, so Gboard first showed only its floating toolbar (no inset, not a real test). With the docked on-screen keyboard (Gboard restarted; `mGivenContentInsets` top 1454, touchable region from y 1517):
-- **Edit stat sheet** (name field focused): the panel moves up and the field and **Save** are above the keyboard, but **Remove** is under it. `sheet-scroll` bounds are `[0,842][1080,1727]` while the keyboard starts at y 1517, so about 210 px of the panel is behind the keyboard. Remove is at `[63,1476][1017,1602]`.
-- **Add a stat sheet** (new stat name focused): the field is visible but the **Add** button is cut off at the keyboard's top edge and can't be reached without closing the keyboard. `sheet-scroll` again ends at y 1727.
-- The panel doesn't scroll there: its content fits its own (too tall) box, and a drag on the panel closed the keyboard.
-- **Probable cause:** the gap (210 px) equals the `KeyboardAvoidingView`'s own top offset (`sheet-keyboard-avoider` bounds start at y 210, under the stack header). `KeyboardAvoidingView` pads by the keyboard's overlap measured against its frame, and that frame is offset by the header here, so the padding is short by the header height. A `keyboardVerticalOffset` (or measuring in window coordinates) should fix it; on a tab screen the offset would differ again.
-- Related: tapping the emoji button while the name field has the keyboard up opens the emoji sheet **under** the keyboard (only its preview shows), and keys typed then still go to the name field behind. Dismissing the keyboard before opening the emoji sheet would avoid it.
+**Pass after Task 9's fix round 1** (`5a98ea9`). The emulator has a hardware keyboard, so Gboard first shows only its floating toolbar (no inset, not a real test); restarting Gboard (`am force-stop com.google.android.inputmethod.latin`) gives the docked keyboard: `mGivenContentInsets` top 1454, touchable region from y **1517** (the keyboard's top edge).
+
+**Before the fix (failed):**
+- Edit stat sheet (name focused): field and Save above the keyboard, **Remove** under it. `sheet-scroll` `[0,842][1080,1727]`, Remove `[63,1476][1017,1602]`.
+- Add a stat sheet (new stat name focused): **Add** cut off at the keyboard's edge; `sheet-scroll` again ended at 1727. The panel didn't scroll (its box was too tall, not too short).
+- Root cause: RN's `KeyboardAvoidingView` pads by `frame.y + frame.height − keyboard.screenY`, but `frame` comes from `onLayout` (relative to its parent, so `y` is 0 here) while `screenY` is a window coordinate. The sheet starts under the stack header at window y 210, so the padding came out 210 short (2190 − 1517 = 673 instead of 2400 − 1517 = 883). On a tab screen the sheet starts at y 231 and ends above the tab bar at 2208, so a fixed `keyboardVerticalOffset` would be wrong for one or the other.
+
+**The fix:** the Sheet measures its own root in the window (`measureInWindow` on layout) and pads the panel by `keyboardOverlap(frame, keyboardTop) = max(0, frame.top + frame.height − keyboardTop)`, with the keyboard's top from `keyboardDidShow`/`keyboardDidHide` (and `Keyboard.metrics()` when a sheet opens while the keyboard is already up). `KeyboardForm` keeps its `KeyboardAvoidingView` with the header height as `keyboardVerticalOffset`, which is right for a form screen's root but not for a sheet that may sit anywhere. Unit tests pin `keyboardOverlap` for the stack and tab geometry seen on the device.
+
+**Re-check (keyboard top 1517 in every case):**
+
+| # | Case | Result | Evidence (uiautomator bounds) |
+|---|---|---|---|
+| a | `/lifestats` edit-stat sheet, name focused | Pass | `sheet-scroll` `[0,632][1080,1517]`; Save `[63,1108][1017,1234]`; Remove `[63,1266][1017,1392]`. |
+| b | `/lifestats` add-stat sheet, new stat name focused | Pass | `sheet-scroll` `[0,522][1080,1517]`; Bring back Body `[727,663][1017,789]`; Add `[63,1265][1017,1391]`. |
+| c | A tab-screen sheet with a text field | None exists | No Habits or Recovery tab sheet takes text (pause, tick, day, starting, slip, fix-slips and milestone sheets have no `TextInput`; only `EmojiSheet` and the Life stats sheets do). Checked another plugin's stack-screen sheet instead: the habit form's emoji sheet (`/habits/[id]/edit`, inside `KeyboardForm`), Emoji field focused: `sheet-scroll` `[0,419][1080,1517]`, Use this `[63,1266][1017,1392]`. No double padding from the form's own avoider. |
+| d | Keyboard closed: panel at the bottom as before | Pass | Edit stat sheet: `sheet-scroll` `[0,1515][1080,2400]`, Remove `[63,2149][1017,2275]` (same as before the fix). Habits tab tick sheet: avoider `[0,231][1080,2208]`, `sheet-scroll` `[0,1590][1080,2208]` (ends at the tab bar), Not now `[63,2020][524,2146]` (same as in check 2). Emoji sheet on the habit form: `sheet-scroll` `[0,1302][1080,2400]`. |
+
+Also re-checked: the emoji sheet opened from the edit-stat sheet **while the keyboard is up** now sits above it (`sheet-scroll` `[0,368][1080,1517]`), because the sheet starts from `Keyboard.metrics()`. Its "Use this" first showed clipped at 1517 (`[63,1430][1017,1517]`), and a drag on the panel scrolled it to `[63,1367][1017,1493]` with the keyboard still open. Keys typed then still go to the name field behind it (K2, still deferred).
 
 Other things seen on device:
 - Metro logs a third require cycle at boot, the same shape as Gamification's (M9 in Plan 5): `app-provider → plugins/index → lifestats/index → screens/me-section → use-lifestats → app-provider`. Harmless while the imports are used only inside render or hooks.
 - With six stats a 0.2-rank difference (10 points) is hard to see in the hexagon; the rows' bars show it clearly.
 - The shared emoji sheet's starter row includes ❤️ (red). Life stats' own default is 💛; the starter list is core's.
-- The emulator data now holds: PIN 2468, habit "Go for a walk" (Mind), six stats (Discipline, Body, Mind, Kindness 🌿, Craft, Play ⭐), two Journal entries today.
+- The emulator data now holds: PIN 2468, habit "Go for a walk" (Mind), five shown stats (Discipline, Mind, Kindness 🌿, Craft, Play ⭐; Body removed during the re-check), two Journal entries today.
 
 ## Decisions made in the plan
 
@@ -78,8 +91,8 @@ From the task reviews (minor, not fixed):
 - T8-m1 (an intent for a stat removed while its save is pending never clears), m2 (a failed save with two queued saves flickers or keeps the first change), m3 (the toggle doesn't enforce the cap itself; the disabled Switch does), m4 (a shadowed `live`); no tests for the in-flight ignore or a failed save; the empty state shows only the intro line; `shownIds` is O(n²) in the chip loop.
 
 From Task 9's device run:
-- **K1 (Important):** Sheet keyboard padding is short by the avoider's top offset (about 210 px under a stack header); "Add" on the add-stat sheet and "Remove" on the edit sheet sit under the keyboard. Details above.
-- **K2 (Minor):** the emoji button in a sheet opens the emoji sheet under an open keyboard.
+- **K1 (Important): fixed** in Task 9 fix round 1 (`5a98ea9`): Sheet keyboard padding was short by the sheet's window top (about 210 px under a stack header). Details above.
+- **K2 (Minor):** the emoji button in a sheet with a focused field leaves the keyboard up. Since the K1 fix the emoji sheet sits above the keyboard, but keys typed still go to the field behind it. Dismissing the keyboard before opening the emoji sheet would avoid it.
 - **K3 (Minor):** a third boot require cycle through `lifestats/index → me-section → use-lifestats → app-provider` (same as Plan 5's M9).
 
 ## Numbers checkpoint (for the user to sign off)
@@ -125,6 +138,6 @@ The spec's own estimates hold (daily habit 6 / 20 / ~2½ months; 4 a week 9 days
 
 ## Must do at the start of Plan 7 (Canvas + frames)
 
-- Fix or rule on K1 (Sheet keyboard padding) in the final review of this branch before merging: Plan 7's sheets (sticker tray, templates) will have the same problem.
+- Sheets with text fields now sit above the keyboard anywhere (K1 fix). Plan 7's sheets (sticker tray, templates) get this for free; don't nest a vertical ScrollView in a Sheet.
 - Life stats emits `lifestats.changed { statIds, day }` from inside its queue: a handler must enqueue and return (CLAUDE.md gotcha). Gamification already rechecks on it.
 - `gamification.unlocked { achievementId, pluginId, tier, day }` remains the hook for achievement stickers; Life stats' rank trophies (Rank up, Well rounded, Rank five, All-rounder) now fire it too.
