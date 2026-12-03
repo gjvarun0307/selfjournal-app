@@ -34,7 +34,12 @@ afterEach(() => {
 });
 
 /** A plugin shaped like the real ones: three rules, two counted trophies and a hidden one, a mutable measure. */
-function fakePlugin(id: string, name: string, measure: () => Promise<Record<string, number>>): PluginDefinition {
+function fakePlugin(
+  id: string,
+  name: string,
+  measure: () => Promise<Record<string, number>>,
+  quiet?: boolean,
+): PluginDefinition {
   return {
     id,
     name,
@@ -55,15 +60,16 @@ function fakePlugin(id: string, name: string, measure: () => Promise<Record<stri
         },
       ],
       measure: () => measure(),
+      quiet,
     },
   };
 }
 
-async function setup(opts: { withG?: boolean } = {}) {
+async function setup(opts: { withG?: boolean; quiet?: boolean } = {}) {
   const services = createTestServices();
   let counts: Record<string, number> = { count: 0 };
   const measureF = jest.fn(async () => ({ ...counts }));
-  const plugins = [fakePlugin("f", "Fake", measureF)];
+  const plugins = [fakePlugin("f", "Fake", measureF, opts.quiet)];
   if (opts.withG) {
     plugins.push(
       fakePlugin("g", "Broken", async () => {
@@ -213,6 +219,17 @@ describe("check", () => {
     ]);
     expect(taken).toContainEqual({ kind: "level", level: 4 });
     expect(svc.takeCelebrations()).toEqual([]);
+  });
+
+  it("a quiet source's trophies unlock and emit, but never as a banner", async () => {
+    const { svc, events, setCounts, rows } = await setup({ quiet: true });
+    setCounts({ count: 10 });
+    await svc.check();
+    expect((await rows()).filter((r) => r.kind === "unlock").map((r) => r.rule_id)).toEqual([
+      "f.one", "f.ten", "f.platinum",
+    ]);
+    expect(events.filter((e) => e.type === "gamification.unlocked")).toHaveLength(3);
+    expect(svc.takeCelebrations().filter((c) => c.kind === "unlock")).toEqual([]);
   });
 
   it("one plugin's measure failing never stops another's", async () => {

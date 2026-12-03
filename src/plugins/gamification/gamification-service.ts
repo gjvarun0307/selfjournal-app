@@ -248,8 +248,10 @@ export function createGamificationService(
         console.warn(`[Gamification] couldn't check ${source.pluginId}`, e);
         continue;
       }
-      for (const u of unlocks) {
-        state.celebrations.push({ kind: "unlock", achievementId: u.achievementId, title: u.title, tier: u.tier, icon: u.icon });
+      if (!source.rewards.quiet) {
+        for (const u of unlocks) {
+          state.celebrations.push({ kind: "unlock", achievementId: u.achievementId, title: u.title, tier: u.tier, icon: u.icon });
+        }
       }
       for (const u of unlocks) {
         await ctx.bus.emit("gamification.unlocked", {
