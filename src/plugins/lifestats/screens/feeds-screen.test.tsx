@@ -52,13 +52,14 @@ async function setup(disableB = false) {
   if (disableB) await host.setEnabled("fb", false);
   await lifestatsSettled();
   const services: AppServices = { host, bus: core.bus, settings: core.settings, media: core.media };
-  await render(
+  const ui = () => (
     <AppProvider boot={() => Promise.resolve(services)}>
       <FeedsScreen />
-    </AppProvider>,
+    </AppProvider>
   );
+  await render(ui());
   const svc = getLifeStatsService(host.contextFor("lifestats"));
-  return { host, svc };
+  return { host, svc, ui };
 }
 
 describe("FeedsScreen", () => {
@@ -107,5 +108,31 @@ describe("FeedsScreen", () => {
     const row = await screen.findByLabelText(/^Run, feeds Body$/);
     expect(within(row).getByText("💪 Body")).toBeTruthy();
     expect(within(row).queryByText(/Craft/)).toBeNull();
+  });
+
+  it("two quick toggles both stick", async () => {
+    const { svc } = await setup();
+    await fireEvent.press(await screen.findByLabelText(/^Run, feeds/));
+    await screen.findByText("Run feeds…");
+    const body = screen.getByLabelText("Body");
+    const mind = screen.getByLabelText("Mind");
+    // Both fire in one act, before either save can finish.
+    await act(async () => {
+      body.props.onChange({ nativeEvent: { value: true } });
+      mind.props.onChange({ nativeEvent: { value: true } });
+    });
+    await waitFor(async () =>
+      expect((await svc.mappings()).find((m) => m.targetId === "one")?.statIds).toEqual(["body", "mind"]),
+    );
+    expect(screen.getByLabelText("Body").props.value).toBe(true);
+  });
+
+  it("closes the sheet when the app locks", async () => {
+    const { ui } = await setup();
+    await fireEvent.press(await screen.findByLabelText(/^Run, feeds/));
+    expect(await screen.findByText("Run feeds…")).toBeTruthy();
+    mockLocked = true;
+    await screen.rerender(ui());
+    await waitFor(() => expect(screen.queryByText("Run feeds…")).toBeNull());
   });
 });
