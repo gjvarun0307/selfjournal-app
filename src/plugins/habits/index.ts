@@ -4,6 +4,7 @@ import type { PluginDefinition } from "@/core/plugins/types";
 
 import { habitsEntryTypes } from "./entry-types";
 import { getHabitsService } from "./habits-service";
+import { habitsLifeStats } from "./lifestats";
 import { habitsRewards } from "./rewards";
 import { cancelHabitReminders, syncHabitReminders } from "./reminders";
 
@@ -26,6 +27,7 @@ export const habitsPlugin: PluginDefinition = {
   tab: { route: "habits", title: "Habits", icon: "checkmark-circle", order: 20 },
   entryTypes: habitsEntryTypes,
   rewards: habitsRewards,
+  lifeStats: habitsLifeStats,
   activate(ctx) {
     const svc = getHabitsService(ctx);
     ctx.bus.on("journal.entryCreated", (e) => svc.indexLink(e));
