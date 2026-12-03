@@ -197,4 +197,22 @@ describe("Life stats actions", () => {
       { key: `journal.entry:${e.id}`, stat_id: "heart", day: "2026-12-02", points: 5 },
     ]);
   });
+
+  it("a rank-2 stat unlocks Rank up, not Well rounded (host validates the rewards)", async () => {
+    const { services, host } = await start();
+    const habits = getHabitsService(host.contextFor("habits"));
+    const h = await habits.create({
+      name: "Read a few pages", emoji: "📖", tint: "sage", frequency: { kind: "daily" }, timeOfDay: "any",
+      tinyVersion: null, why: null, startedOn: "2026-11-20", reminderTimes: [],
+    });
+    await lifestatsSettled();
+    for (const day of ["2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02"]) {
+      await habits.check(h.id, day);
+    }
+    await lifestatsSettled();
+    await gamificationSettled();
+    const keys = (await services.db.all<{ key: string }>("SELECT key FROM gamification_awards")).map((r) => r.key);
+    expect(keys).toContain("unlock:lifestats.rank-up");
+    expect(keys).not.toContain("unlock:lifestats.well-rounded");
+  });
 });

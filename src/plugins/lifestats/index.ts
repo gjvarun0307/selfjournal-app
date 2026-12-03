@@ -2,6 +2,7 @@ import type { DayKey } from "@/core/days/days";
 import type { PluginDefinition } from "@/core/plugins/types";
 
 import { getLifeStatsService } from "./lifestats-service";
+import { lifestatsRewards } from "./rewards";
 
 declare module "@/core/events/types" {
   // Emitted (and awaited) from inside Life stats' queue: a handler must never await lifestatsSettled() or queued
@@ -17,6 +18,7 @@ export const lifestatsPlugin: PluginDefinition = {
   name: "Life stats",
   description: "Stats like Body, Mind and Heart that grow from the things you do.",
   icon: "stats-chart",
+  rewards: lifestatsRewards,
   migrations: [
     {
       id: "lifestats:001",
