@@ -1,11 +1,14 @@
 jest.mock("expo-crypto", () => ({ randomUUID: () => "11111111-2222-3333-4444-555555555555" }));
 
+import type { Db } from "@/core/db/types";
 import { PluginHost } from "@/core/plugins/host";
 import { createTestServices } from "@/core/test-services";
 import { ALL_PLUGINS } from "@/plugins";
 import { createJournalService } from "../journal-service";
-import { createCanvasService, getCanvasService } from "./canvas-service";
-import { contentBottom, pageHeight } from "./geometry";
+import { CanvasInvalidError, carriedBy, createCanvasService, getCanvasService } from "./canvas-service";
+import { contentBottom, fullyInside, pageHeight } from "./geometry";
+import { estimateTextHeight, FONT } from "./text-size";
+import type { CanvasItem, Transform } from "./types";
 
 const DAY = "2026-05-10";
 
@@ -23,6 +26,29 @@ async function setup() {
   const photo = async () => (await services.media.importImage("file:///cache/x.jpg")).id;
   return { services, host, ctx, lookup, journal, canvas, photo };
 }
+
+const LONG = "A note that keeps going and wraps over a good number of lines on the page. ".repeat(4);
+
+/** A day item written straight to the table, so it starts untouched at an exact spot. */
+async function insertDayItem(db: Db, id: string, t: Transform, z = 100) {
+  await db.run(
+    `INSERT INTO journal_canvas_items (id, day, entry_id, kind, source, body, style, x, y, w, h, rotation, font, z,
+       hidden, touched, created_at, updated_at) VALUES (?, ?, NULL, 'text', NULL, 'note', '{}', ?, ?, ?, ?, ?, ?, ?, 0, 0, 1, 1)`,
+    [id, DAY, t.x, t.y, t.w, t.h, t.rotation, t.font, z],
+  );
+}
+
+const byId = (items: CanvasItem[], id: string) => items.find((i) => i.id === id)!;
+const rect = (i: Transform) => ({ x: i.x, y: i.y, w: i.w, h: i.h, rotation: i.rotation, font: i.font });
+/** `t` within float noise (clamping re-derives x and y from the centre). */
+const near = (t: Transform) => ({
+  x: expect.closeTo(t.x, 9),
+  y: expect.closeTo(t.y, 9),
+  w: expect.closeTo(t.w, 9),
+  h: expect.closeTo(t.h, 9),
+  rotation: t.rotation,
+  font: t.font === null ? null : expect.closeTo(t.font, 9),
+});
 
 const stamps = (db: { all<T>(sql: string): Promise<T[]> }) =>
   Promise.all([
@@ -119,5 +145,265 @@ describe("CanvasService", () => {
   it("getCanvasService memoizes per context", async () => {
     const { ctx, lookup } = await setup();
     expect(getCanvasService(ctx, lookup)).toBe(getCanvasService(ctx, lookup));
+  });
+
+  it("stores each frame's createdAt as its entry's", async () => {
+    const { journal, canvas } = await setup();
+    const a = await journal.create({ day: DAY, typeId: "journal.day", fields: { text: "One" }, photoIds: [] });
+    const b = await journal.create({ day: DAY, typeId: "journal.day", fields: { text: "Two" }, photoIds: [] });
+    const day = await canvas.load(DAY);
+    expect(day.frames.map((f) => f.createdAt)).toEqual([a.createdAt, b.createdAt]);
+  });
+
+  describe("mutations", () => {
+    async function withNote(text = "Hi", photos = 0) {
+      const s = await setup();
+      const photoIds: string[] = [];
+      for (let i = 0; i < photos; i++) photoIds.push(await s.photo());
+      const entry = await s.journal.create({ day: DAY, typeId: "journal.day", fields: { text }, photoIds });
+      const day = await s.canvas.load(DAY);
+      const note = day.items.find((i) => i.kind === "field")!;
+      return { ...s, entry, day, note };
+    }
+
+    it("moveFrame carries only fully-inside items", async () => {
+      const { services, canvas, entry } = await withNote();
+      await services.db.run("UPDATE journal_frames SET x = 0.04, y = 0.1, w = 0.92, h = 0.6, sized = 1 WHERE entry_id = ?", [entry.id]);
+      const frame = { x: 0.04, y: 0.1, w: 0.92, h: 0.6 };
+      const inside = { x: 0.2, y: 0.3, w: 0.3, h: 0.1, rotation: 0, font: 0.045 };
+      const crossing = { x: 0.8, y: 0.3, w: 0.3, h: 0.1, rotation: 0, font: 0.045 };
+      // Its unrotated box is inside, but turned 45° its corners cross the bottom.
+      const tilted = { x: 0.4, y: 0.52, w: 0.3, h: 0.16, rotation: 45, font: 0.045 };
+      expect(fullyInside({ ...tilted, rotation: 0 }, frame)).toBe(true);
+      await insertDayItem(services.db, "in", inside, 1);
+      await insertDayItem(services.db, "cross", crossing, 2);
+      await insertDayItem(services.db, "tilt", tilted, 3);
+      const items = (await canvas.load(DAY)).items;
+      expect(carriedBy(frame, items.filter((i) => i.entryId === null))).toEqual(["in"]);
+
+      await canvas.moveFrame(entry.id, 0, 0.5);
+      const after = await canvas.load(DAY);
+      expect(after.frames[0]).toMatchObject({ ...frame, y: 0.6 });
+      expect(rect(byId(after.items, "in"))).toEqual({ ...inside, y: expect.closeTo(0.8, 9) });
+      expect(byId(after.items, "in").touched).toBe(false);
+      expect(rect(byId(after.items, "cross"))).toEqual(crossing);
+      expect(rect(byId(after.items, "tilt"))).toEqual(tilted);
+    });
+
+    it("moveFrame clamps the frame and carries items by the delta it really moved", async () => {
+      const { canvas, entry, day, note } = await withNote();
+      const frame = day.frames[0];
+      await canvas.moveFrame(entry.id, -1, -1);
+      const after = await canvas.load(DAY);
+      expect(after.frames[0]).toMatchObject({ x: 0, y: 0, w: frame.w, h: frame.h });
+      const moved = byId(after.items, note.id);
+      expect(moved.x).toBeCloseTo(note.x - frame.x, 9);
+      expect(moved.y).toBeCloseTo(note.y - frame.y, 9);
+    });
+
+    it("setTransform clamps and marks the item touched; a later load leaves the entry's items alone", async () => {
+      const { canvas, journal, entry, note } = await withNote("Hi", 1);
+      await canvas.setTransform(note.id, { ...rect(note), x: 1.5 - note.w / 2 });
+      const day = await canvas.load(DAY);
+      const moved = byId(day.items, note.id);
+      expect(moved.x + moved.w / 2).toBeCloseTo(1, 9);
+      expect(moved.touched).toBe(true);
+
+      await journal.update(entry.id, { fields: { text: LONG }, photoIds: entry.photoIds });
+      const later = await canvas.load(DAY);
+      for (const i of day.items) expect(rect(byId(later.items, i.id))).toEqual(rect(i));
+    });
+
+    it("resizeFrame clamps, sets sized and moves no items; a longer note later keeps the height", async () => {
+      const { services, canvas, journal, entry } = await withNote("Hi", 1);
+      const rows = () => services.db.all("SELECT * FROM journal_canvas_items ORDER BY id");
+      const before = await rows();
+      await canvas.resizeFrame(entry.id, 0.1, 0.05);
+      expect(await rows()).toEqual(before);
+      expect((await canvas.load(DAY)).frames[0]).toMatchObject({ w: 0.3, h: 0.15, sized: true });
+
+      await canvas.resizeFrame(entry.id, 0.8, 0.5);
+      expect((await canvas.load(DAY)).frames[0]).toMatchObject({ w: 0.8, h: 0.5, sized: true });
+      await journal.update(entry.id, { fields: { text: LONG }, photoIds: [] });
+      expect((await canvas.load(DAY)).frames[0].h).toBe(0.5);
+    });
+
+    it("toFront and toBack change the z order", async () => {
+      const { canvas, day } = await withNote("Hi", 2);
+      const [first, second, third] = day.items.map((i) => i.id);
+      await canvas.toBack(third);
+      expect((await canvas.load(DAY)).items.map((i) => i.id)).toEqual([third, first, second]);
+      await canvas.toFront(third);
+      await canvas.toFront(first);
+      expect((await canvas.load(DAY)).items.map((i) => i.id)).toEqual([second, third, first]);
+    });
+
+    it("hide and showHidden; hide rejects a day item", async () => {
+      const { canvas, entry, day } = await withNote("Hi", 1);
+      for (const i of day.items) await canvas.hide(i.id);
+      expect((await canvas.load(DAY)).items.every((i) => i.hidden)).toBe(true);
+      await canvas.showHidden(entry.id);
+      expect((await canvas.load(DAY)).items.every((i) => !i.hidden)).toBe(true);
+      const text = await canvas.addText(DAY, "Day note", { x: 0.5, y: 1.5 });
+      await expect(canvas.hide(text.id)).rejects.toThrow(CanvasInvalidError);
+      expect(byId((await canvas.load(DAY)).items, text.id).hidden).toBe(false);
+    });
+
+    it("addText rejects a blank note; addText and editText store the trimmed text", async () => {
+      const { services, canvas, day, note } = await withNote();
+      await expect(canvas.addText(DAY, "  ", { x: 0.5, y: 1 })).rejects.toThrow(CanvasInvalidError);
+      expect(await services.db.all("SELECT id FROM journal_canvas_items WHERE entry_id IS NULL")).toEqual([]);
+
+      const added = await canvas.addText(DAY, "  A thought  ", { x: 0.5, y: 1 });
+      const h = estimateTextHeight("A thought", 0.5, FONT.dayNote, true);
+      expect(added).toMatchObject({
+        day: DAY, entryId: null, kind: "text", source: null, body: "A thought", style: { role: "note", tint: "sand" },
+        w: 0.5, h, rotation: 0, font: FONT.dayNote, hidden: false, touched: false,
+      });
+      expect(added.x).toBeCloseTo(0.25, 9);
+      expect(added.y).toBeCloseTo(1 - h / 2, 9);
+      expect(added.z).toBe(Math.max(...day.items.map((i) => i.z)) + 1);
+      expect(byId((await canvas.load(DAY)).items, added.id)).toEqual(added);
+
+      await canvas.editText(added.id, "  Another thought \n");
+      expect(byId((await canvas.load(DAY)).items, added.id).body).toBe("Another thought");
+      await expect(canvas.editText(added.id, " ")).rejects.toThrow(CanvasInvalidError);
+      await expect(canvas.editText(note.id, "Linked")).rejects.toThrow(CanvasInvalidError);
+      expect(byId((await canvas.load(DAY)).items, added.id).body).toBe("Another thought");
+    });
+
+    it("addPhoto commits its media; removeDayItem deletes the row and the media; neither touches linked items", async () => {
+      const { services, canvas, photo, note, day } = await withNote();
+      const m = await photo();
+      const added = await canvas.addPhoto(DAY, m, { x: 0.5, y: 1 });
+      expect(await services.db.all("SELECT id FROM media WHERE pending = 1")).toEqual([]);
+      expect(added).toMatchObject({ kind: "photo_day", source: m, entryId: null, w: 0.45, style: { role: "photo", mat: true } });
+      expect(added.h).toBeCloseTo(0.45 * (3 / 4), 9);
+      expect(added.y).toBeCloseTo(1 - added.h / 2, 9);
+      expect(added.z).toBe(Math.max(...day.items.map((i) => i.z)) + 1);
+
+      const remove = jest.spyOn(services.media, "remove");
+      await canvas.removeDayItem(added.id);
+      expect(remove).toHaveBeenCalledWith([m]);
+      expect(await services.media.info(m)).toBeNull();
+      expect((await canvas.load(DAY)).items.map((i) => i.id)).toEqual([note.id]);
+
+      await expect(canvas.removeDayItem(note.id)).rejects.toThrow(CanvasInvalidError);
+      expect((await canvas.load(DAY)).items.map((i) => i.id)).toEqual([note.id]);
+      expect(remove).toHaveBeenCalledTimes(1);
+    });
+
+    it("removeDayItem logs a media failure instead of throwing", async () => {
+      const { services, canvas, photo } = await withNote();
+      const added = await canvas.addPhoto(DAY, await photo(), { x: 0.5, y: 1 });
+      jest.spyOn(services.media, "remove").mockRejectedValueOnce(new Error("disk"));
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        await canvas.removeDayItem(added.id);
+        expect(warn).toHaveBeenCalledTimes(1);
+      } finally {
+        warn.mockRestore();
+      }
+      expect((await canvas.load(DAY)).items.some((i) => i.id === added.id)).toBe(false);
+    });
+
+    it("removeDayItem of a text note doesn't touch media", async () => {
+      const { services, canvas } = await withNote();
+      const remove = jest.spyOn(services.media, "remove");
+      const added = await canvas.addText(DAY, "Bye", { x: 0.5, y: 1 });
+      await canvas.removeDayItem(added.id);
+      expect(remove).not.toHaveBeenCalled();
+    });
+
+    it("reportHeight on an untouched frame's note: the next load re-arranges with it", async () => {
+      const { canvas, day, note } = await withNote("Hi", 1);
+      const frame = day.frames[0];
+      const photoItem = day.items.find((i) => i.kind === "photo")!;
+      await canvas.reportHeight(note.id, note.h + 0.2);
+      const after = await canvas.load(DAY);
+      expect(byId(after.items, note.id)).toMatchObject({ h: note.h + 0.2, touched: false });
+      expect(after.frames[0].h).toBeCloseTo(frame.h + 0.2, 9);
+      expect(byId(after.items, photoItem.id).y).toBeCloseTo(photoItem.y + 0.2, 9);
+    });
+
+    it("reportHeight on a touched frame only stores the height", async () => {
+      const { canvas, day, note } = await withNote("Hi", 1);
+      await canvas.setTransform(note.id, rect(note));
+      await canvas.reportHeight(note.id, note.h + 0.2);
+      const after = await canvas.load(DAY);
+      expect(rect(byId(after.items, note.id))).toEqual(near({ ...rect(note), h: note.h + 0.2 }));
+      expect(after.frames).toEqual(day.frames);
+      for (const i of day.items) if (i.id !== note.id) expect(byId(after.items, i.id)).toEqual(i);
+    });
+
+    it("every mutation notifies once; a reportHeight within 0.002 changes nothing and stays quiet", async () => {
+      const { services, canvas, entry, note, photo } = await withNote("Hi", 1);
+      const fn = jest.fn();
+      canvas.subscribe(fn);
+      const once = async (work: () => Promise<unknown>) => {
+        fn.mockClear();
+        await work();
+        expect(fn).toHaveBeenCalledTimes(1);
+      };
+      await once(() => canvas.setTransform(note.id, rect(note)));
+      await once(() => canvas.moveFrame(entry.id, 0, 0.1));
+      await once(() => canvas.resizeFrame(entry.id, 0.8, 0.6));
+      await once(() => canvas.toFront(note.id));
+      await once(() => canvas.toBack(note.id));
+      await once(() => canvas.hide(note.id));
+      await once(() => canvas.showHidden(entry.id));
+      fn.mockClear();
+      const text = await canvas.addText(DAY, "Hello", { x: 0.5, y: 1 });
+      expect(fn).toHaveBeenCalledTimes(1);
+      await once(() => canvas.editText(text.id, "Hello again"));
+      await once(() => canvas.reportHeight(text.id, text.h + 0.01));
+      await once(() => canvas.removeDayItem(text.id));
+      const m = await photo();
+      await once(() => canvas.addPhoto(DAY, m, { x: 0.5, y: 1 }));
+
+      const before = await services.db.all("SELECT * FROM journal_canvas_items ORDER BY id");
+      fn.mockClear();
+      await canvas.reportHeight(note.id, note.h + 0.0015);
+      expect(fn).not.toHaveBeenCalled();
+      expect(await services.db.all("SELECT * FROM journal_canvas_items ORDER BY id")).toEqual(before);
+    });
+
+    it("rejects an unknown id, unknown media or a height that isn't positive", async () => {
+      const { services, canvas, note } = await withNote();
+      const t = { x: 0, y: 0, w: 0.2, h: 0.2, rotation: 0, font: null };
+      await expect(canvas.setTransform("nope", t)).rejects.toThrow(CanvasInvalidError);
+      await expect(canvas.moveFrame("nope", 0, 0)).rejects.toThrow(CanvasInvalidError);
+      await expect(canvas.resizeFrame("nope", 0.5, 0.5)).rejects.toThrow(CanvasInvalidError);
+      await expect(canvas.toFront("nope")).rejects.toThrow(CanvasInvalidError);
+      await expect(canvas.hide("nope")).rejects.toThrow(CanvasInvalidError);
+      await expect(canvas.editText("nope", "x")).rejects.toThrow(CanvasInvalidError);
+      await expect(canvas.removeDayItem("nope")).rejects.toThrow(CanvasInvalidError);
+      await expect(canvas.reportHeight("nope", 0.2)).rejects.toThrow(CanvasInvalidError);
+      await expect(canvas.addPhoto(DAY, "nope", { x: 0.5, y: 1 })).rejects.toThrow(CanvasInvalidError);
+      await expect(canvas.reportHeight(note.id, 0)).rejects.toThrow(CanvasInvalidError);
+      await expect(canvas.reportHeight(note.id, NaN)).rejects.toThrow(CanvasInvalidError);
+      expect(await services.db.all("SELECT id FROM journal_canvas_items WHERE entry_id IS NULL")).toEqual([]);
+    });
+
+    it("mutations and loads run one at a time, so a load never undoes a drag", async () => {
+      const { services, canvas, day, note } = await withNote("Hi", 1);
+      const photoItem = day.items.find((i) => i.kind === "photo")!;
+      // The note was measured taller, so the next load would re-arrange the photo below it.
+      await services.db.run("UPDATE journal_canvas_items SET h = ? WHERE id = ?", [note.h + 0.2, note.id]);
+      const dragged = { ...rect(photoItem), x: 0.1, y: 0.05 };
+      // The drag lands while the load is between reading the rows and writing its plan.
+      let drag: Promise<void> | undefined;
+      const info = services.media.info.bind(services.media);
+      jest.spyOn(services.media, "info").mockImplementation(async (id) => {
+        drag ??= canvas.setTransform(photoItem.id, dragged);
+        await new Promise((r) => setTimeout(r, 20));
+        return info(id);
+      });
+      await canvas.load(DAY);
+      await drag;
+      const after = byId((await canvas.load(DAY)).items, photoItem.id);
+      expect(rect(after)).toEqual(near(dragged));
+      expect(after.touched).toBe(true);
+    });
   });
 });

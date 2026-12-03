@@ -36,7 +36,7 @@ function normaliseRotation(deg: number): number {
   let r = deg % 360;
   if (r > 180) r -= 360;
   if (r <= -180) r += 360;
-  return r;
+  return r === 0 ? 0 : r; // never -0
 }
 
 export function clampItem(t: Transform): Transform {

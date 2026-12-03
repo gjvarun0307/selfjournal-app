@@ -2,6 +2,7 @@ import { journalEntryTypes } from "../entry-types";
 import type { JournalEntry } from "../journal-service";
 import { fullyInside, newFramePosition, PAGE_MARGIN, rotatedBounds } from "./geometry";
 import { planReconcile, type ReconcilePlan } from "./reconcile";
+import * as templates from "./templates";
 import { arrange } from "./templates";
 import type { CanvasFrame, CanvasItem, Rect } from "./types";
 
@@ -52,6 +53,18 @@ function dayItem(id: string, y: number): CanvasItem {
     x: 0.3, y, w: 0.3, h: 0.1, rotation: 0, font: 0.045, z: 1, hidden: false, touched: false,
   };
 }
+
+/** Moves an entry's frame and linked items by `dy`, as a user drag would. */
+function moveEntry(state: { frames: CanvasFrame[]; items: CanvasItem[] }, entryId: string, dy: number) {
+  return {
+    frames: state.frames.map((f) => (f.entryId === entryId ? { ...f, y: f.y + dy } : f)),
+    items: state.items.map((i) => (i.entryId === entryId ? { ...i, y: i.y + dy } : i)),
+  };
+}
+
+/** The entry's note measured taller by `dh` at the same width (D6). */
+const measureTaller = (items: CanvasItem[], entryId: string, dh: number) =>
+  items.map((i) => (i.entryId === entryId && i.kind === "field" ? { ...i, h: i.h + dh } : i));
 
 describe("planReconcile", () => {
   it("old day stacks frames, idempotent", () => {
@@ -207,5 +220,101 @@ describe("planReconcile", () => {
       expect(p.deleteItemIds).not.toContain("d1");
       expect(p.updateItems.map((u) => u.id)).not.toContain("d1");
     }
+  });
+
+  it("arranges a new frame's entry once", () => {
+    const spy = jest.spyOn(templates, "arrange");
+    try {
+      plan([entry("a", 10, "journal.day", { text: "Hi" }, ["m1"])], [], []);
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  describe("a frame that grows pushes down what lies below it (R6)", () => {
+    it("untouched re-arrange: later frames, their items and day items below move by the growth", () => {
+      const a = entry("a", 10, "journal.day", { text: "Short" }, ["m1"]);
+      const b = entry("b", 20, "journal.day", { text: "Below" });
+      const c = entry("c", 30, "journal.day", { text: "New" });
+      const start = apply(plan([a, b], [], []), [], []);
+      const [fa, fb] = start.frames;
+      const inside = dayItem("in", fa.y + 0.05);
+      const below = dayItem("below", fb.y + fb.h + 0.1);
+      const items = [...measureTaller(start.items, "a", 0.2), inside, below];
+
+      const p = plan([a, b, c], start.frames, items);
+      const grownA = p.updateFrames.find((f) => f.entryId === "a")!;
+      const movedB = p.updateFrames.find((f) => f.entryId === "b")!;
+      expect(grownA).toEqual({ ...fa, h: expect.closeTo(fa.h + 0.2, 6) });
+      expect(movedB).toEqual({ ...fb, y: expect.closeTo(fb.y + 0.2, 6) });
+      const t = (id: string) => p.updateItems.find((u) => u.id === id)?.t;
+      expect(t("in")).toBeUndefined();
+      expect(t("below")).toEqual({ x: below.x, y: expect.closeTo(below.y + 0.2, 6), w: below.w, h: below.h, rotation: 0, font: below.font });
+      for (const i of start.items.filter((x) => x.entryId === "b")) expect(t(i.id)!.y).toBeCloseTo(i.y + 0.2, 6);
+      expect(t(find(start.items, "a", "m1").id)!.y).toBeCloseTo(find(start.items, "a", "m1").y + 0.2, 6);
+      // The new frame goes below the moved content.
+      expect(p.insertFrames.map((f) => f.entryId)).toEqual(["c"]);
+      expect(p.insertFrames[0].y).toBeCloseTo(below.y + 0.2 + below.h + 0.06, 6);
+
+      const after = apply(p, start.frames, items);
+      expect(after.items.every((i) => !i.touched)).toBe(true);
+      expect(after.frames.every((f) => !f.sized)).toBe(true);
+      expect(isEmpty(plan([a, b, c], after.frames, after.items))).toBe(true);
+    });
+
+    it("touched growth: a new item that grows the frame moves what lies below", () => {
+      const a = entry("a", 10, "journal.day", { text: "Hi" });
+      const b = entry("b", 20, "journal.day", { text: "Below" });
+      const start = apply(plan([a, b], [], []), [], []);
+      const [fa, fb] = start.frames;
+      const below = dayItem("below", fb.y + fb.h + 0.1);
+      const items = [...start.items.map((i) => (i.entryId === "a" ? { ...i, touched: true } : i)), below];
+      const withPhoto = { ...a, photoIds: ["m9"] };
+
+      const p = plan([withPhoto, b], start.frames, items, { m9: 1 });
+      const grownA = p.updateFrames.find((f) => f.entryId === "a")!;
+      const d = grownA.h - fa.h;
+      expect(d).toBeGreaterThan(0.001);
+      expect(p.updateFrames.find((f) => f.entryId === "b")).toEqual({ ...fb, y: expect.closeTo(fb.y + d, 6) });
+      expect(p.updateItems.find((u) => u.id === "below")!.t.y).toBeCloseTo(below.y + d, 6);
+      for (const i of start.items.filter((x) => x.entryId === "b")) {
+        expect(p.updateItems.find((u) => u.id === i.id)!.t.y).toBeCloseTo(i.y + d, 6);
+      }
+      expect(fullyInside(p.insertItems[0], grownA)).toBe(true);
+
+      const after = apply(p, start.frames, items);
+      expect(isEmpty(plan([withPhoto, b], after.frames, after.items, { m9: 1 }))).toBe(true);
+    });
+
+    it("several growths apply top to bottom, each from positions already moved", () => {
+      const a = entry("a", 10, "journal.day", { text: `Made first, now lower. ${LONG}` });
+      const b = entry("b", 20, "journal.day", { text: `Made second, now on top. ${LONG}` });
+      const start = apply(plan([a, b], [], []), [], []);
+      const [fa0, fb0] = start.frames;
+      // The user swapped them: b on top, a below it.
+      let state = moveEntry(start, "b", PAGE_MARGIN - fb0.y);
+      state = moveEntry(state, "a", PAGE_MARGIN + fb0.h + 0.06 - fa0.y);
+      expect(isEmpty(plan([a, b], state.frames, state.items))).toBe(true);
+      const fa = state.frames.find((f) => f.entryId === "a")!;
+      const fb = state.frames.find((f) => f.entryId === "b")!;
+      const below = dayItem("below", fa.y + fa.h + 0.1);
+      const items = [...measureTaller(measureTaller(state.items, "a", 0.2), "b", 0.1), below];
+
+      const p = plan([a, b], state.frames, items);
+      // A slip's tilt makes its bounds grow a touch less than its height.
+      const grownB = p.updateFrames.find((f) => f.entryId === "b")!;
+      const dB = grownB.h - fb.h;
+      expect(dB).toBeCloseTo(0.1, 3);
+      expect(grownB).toEqual({ ...fb, h: fb.h + dB });
+      const grownA = p.updateFrames.find((f) => f.entryId === "a")!;
+      const dA = grownA.h - fa.h;
+      expect(dA).toBeCloseTo(0.2, 3);
+      expect(grownA).toEqual({ ...fa, y: expect.closeTo(fa.y + dB, 9), h: fa.h + dA });
+      expect(p.updateItems.find((u) => u.id === "below")!.t.y).toBeCloseTo(below.y + dB + dA, 9);
+
+      const after = apply(p, state.frames, items);
+      expect(isEmpty(plan([a, b], after.frames, after.items))).toBe(true);
+    });
   });
 });
