@@ -7,6 +7,7 @@ import { AppProvider, type AppServices } from "@/core/app-provider";
 import { PluginHost } from "@/core/plugins/host";
 import { createTestServices } from "@/core/test-services";
 import { ALL_PLUGINS } from "@/plugins";
+import { tokens } from "@/theme/tokens";
 import { getJournalService } from "../../journal-service";
 import { getCanvasService } from "../canvas-service";
 import { CanvasEditor, EMPTY_CANVAS_COPY } from "./canvas-editor";
@@ -91,6 +92,20 @@ const HIDDEN = { includeHiddenElements: true };
 
 /** Lets the reload after a write arrive. */
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 0)));
+
+/** testIDs in drawing order: a later view draws (and is hit) above an earlier one. */
+function drawOrder(): string[] {
+  const ids: string[] = [];
+  type Node = { props: Record<string, unknown>; children: (Node | string)[] | null };
+  const walk = (n: Node | Node[] | string | null) => {
+    if (!n || typeof n === "string") return;
+    if (Array.isArray(n)) return n.forEach(walk);
+    if (typeof n.props.testID === "string") ids.push(n.props.testID);
+    n.children?.forEach(walk);
+  };
+  walk(screen.toJSON() as Node | Node[] | null);
+  return ids;
+}
 
 describe("CanvasEditor", () => {
   it("shows the calm empty-page copy on a blank day", async () => {
@@ -244,6 +259,53 @@ describe("CanvasEditor", () => {
     expect(after.frames[0]).toMatchObject({ sized: true });
     expect(after.frames[0].w).toBeCloseTo(frame.w - 0.1, 6);
     expect(after.frames[0].h).toBeCloseTo(frame.h + 0.1, 6);
+  });
+
+  it("a selected frame's drag surface sits above its items and drags them with the frame", async () => {
+    const { journal, canvas, show } = await setup();
+    const entry = await journal.create({ day: DAY, typeId: "journal.day", fields: { text: "Calm morning" }, photoIds: [] });
+    const before = await canvas.load(DAY);
+    const frame = before.frames[0];
+    const linked = before.items.find((i) => i.entryId === entry.id)!;
+    await show();
+    expect(screen.queryByTestId("canvas-frame-surface", HIDDEN)).toBeNull();
+    await tap(`frame-${entry.id}`);
+    const order = drawOrder();
+    expect(order.indexOf("canvas-frame-surface")).toBeGreaterThan(order.indexOf(`canvas-item-${linked.id}`));
+    expect(order.indexOf("canvas-frame-knob")).toBeGreaterThan(order.indexOf(`canvas-item-${linked.id}`));
+    await gesture("canvas-pan", [
+      { state: State.BEGAN },
+      { state: State.ACTIVE, translationX: 0, translationY: 40 },
+      { state: State.END, translationX: 0, translationY: 40 },
+    ]);
+    const after = await canvas.load(DAY);
+    expect(after.frames[0].y).toBeCloseTo(frame.y + 0.1, 6);
+    expect(after.items.find((i) => i.id === linked.id)!.y).toBeCloseTo(linked.y + 0.1, 6);
+  });
+
+  it("a tap on the selected frame's surface selects the item under it, else keeps the frame", async () => {
+    const { journal, canvas, show } = await setup();
+    const entry = await journal.create({ day: DAY, typeId: "journal.day", fields: { text: "Calm morning" }, photoIds: [] });
+    const { frames, items } = await canvas.load(DAY);
+    const frame = frames[0];
+    const linked = items.find((i) => i.entryId === entry.id)!;
+    await show();
+    await tap(`frame-${entry.id}`);
+    // The surface starts at the frame's left edge and its label strip, font.small above the frame.
+    const at = (x: number, y: number) => ({ x: (x - frame.x) * 400, y: (y - frame.y) * 400 + tokens.font.small });
+    const tapSurface = (p: { x: number; y: number }) =>
+      gesture("canvas-tap-frame-surface", [
+        { state: State.BEGAN, ...p },
+        { state: State.ACTIVE, ...p },
+        { state: State.END, ...p },
+      ]);
+    // The frame's bottom-right corner, clear of the item.
+    await tapSurface(at(frame.x + frame.w - 0.01, frame.y + frame.h - 0.01));
+    expect(screen.getByLabelText("Edit entry")).toBeTruthy();
+    await tapSurface(at(linked.x + linked.w / 2, linked.y + linked.h / 2));
+    expect(screen.queryByLabelText("Edit entry")).toBeNull();
+    expect(screen.getByLabelText("To front")).toBeTruthy();
+    expect(screen.getByLabelText("How was the day?: Calm morning").props.accessibilityState).toMatchObject({ selected: true });
   });
 
   it("accessibility actions move and resize an item", async () => {

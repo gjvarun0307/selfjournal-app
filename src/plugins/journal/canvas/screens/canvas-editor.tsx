@@ -18,11 +18,11 @@ import { useChanged } from "@/core/ui/use-changed";
 import { useAppLock } from "@/screens/lock";
 import { useTheme } from "@/theme/use-theme";
 import { carriedBy } from "../canvas-service";
-import { applyPinch } from "../geometry";
+import { applyPinch, itemAt } from "../geometry";
 import type { CanvasItem, Transform } from "../types";
 import { useCanvas, useCanvasDay } from "../use-canvas";
 import { CanvasPage } from "./canvas-page";
-import { FrameNode, itemLabel, ItemNode, resetLive, type Live } from "./canvas-nodes";
+import { FrameNode, FrameSurface, itemLabel, ItemNode, resetLive, type Live } from "./canvas-nodes";
 import { SelectionBar } from "./selection-bar";
 
 export const EMPTY_CANVAS_COPY = "A blank page. Add an entry, a note or a photo.";
@@ -273,13 +273,25 @@ export function CanvasEditor({ day }: { day: DayKey }) {
                       name={typeName(loaded.entries[f.entryId]?.typeId ?? "")}
                       selected={frame?.entryId === f.entryId}
                       live={live}
-                      pan={frame?.entryId === f.entryId ? pan : undefined}
-                      resize={frame?.entryId === f.entryId ? resize : undefined}
                       paperTap={paperTap}
                       onSelect={() => select({ kind: "frame", entryId: f.entryId })}
                     />
                   )}
                 />
+                {frame ? (
+                  <FrameSurface
+                    frame={frame}
+                    pagePx={width}
+                    live={live}
+                    pan={pan}
+                    resize={resize}
+                    paperTap={paperTap}
+                    onTapAt={(p) => {
+                      const hit = itemAt(loaded.items, p);
+                      if (hit) select({ kind: "item", id: hit.id });
+                    }}
+                  />
+                ) : null}
                 {empty ? (
                   <Text
                     pointerEvents="none"
