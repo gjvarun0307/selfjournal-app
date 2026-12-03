@@ -193,6 +193,19 @@ describe("JournalDayScreen", () => {
       expect(await screen.findByLabelText("Add to the page")).toBeTruthy();
     });
 
+    it("falls back to Cards when the saved view can't be read", async () => {
+      const { view, canvas } = await setup();
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+      jest.spyOn(canvas, "view").mockRejectedValue(new Error("db closed"));
+      try {
+        await view();
+        expect(await screen.findByLabelText("Add entry")).toBeTruthy();
+        expect(screen.getByLabelText("Cards").props.accessibilityState).toMatchObject({ selected: true });
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
     it("opens on Cards, switches to Canvas, and a fresh render opens on Canvas", async () => {
       const { view } = await setup();
       const first = await view();

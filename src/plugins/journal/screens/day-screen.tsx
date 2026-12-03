@@ -60,7 +60,11 @@ export function JournalDayScreen({ initialDay }: { initialDay?: DayKey }) {
     const load = () => {
       canvasService.view().then(
         (v) => live && setViewState(v),
-        () => undefined,
+        (e) => {
+          // Never leave the day blank: an unreadable choice shows Cards, a later failed reload keeps the shown view.
+          console.warn("[Journal] could not read the view", e);
+          if (live) setViewState((shown) => shown ?? "cards");
+        },
       );
     };
     load();
