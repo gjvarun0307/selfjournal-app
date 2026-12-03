@@ -4,6 +4,7 @@ import Svg, { Circle, Defs, Pattern, Rect as SvgRect } from "react-native-svg";
 
 import { useHost } from "@/core/app-provider";
 import { useTheme } from "@/theme/use-theme";
+import { overlaps, rectsOverlap } from "../geometry";
 import type { CanvasDay, CanvasFrame, CanvasItem, Rect } from "../types";
 import { CanvasItemView } from "./canvas-item-view";
 
@@ -60,7 +61,8 @@ function FrameView({
 
 /**
  * A day's canvas, read-only: paper with a dot grid, frames, then items in z order. With `crop` (page
- * units) only that rectangle shows, scaled so its width fills `widthPx`.
+ * units) only that rectangle shows, scaled so its width fills `widthPx`; frames and items wholly outside it
+ * aren't drawn, so TalkBack reads only what shows.
  */
 export function CanvasPage({
   day,
@@ -101,7 +103,7 @@ export function CanvasPage({
         </Defs>
         <SvgRect width={pagePx} height={pageHeight} fill="url(#grid)" />
       </Svg>
-      {day.frames.map((f) => {
+      {day.frames.filter((f) => !crop || rectsOverlap(f, crop)).map((f) => {
         const typeId = day.entries[f.entryId]?.typeId;
         return (
           <FrameView
@@ -114,7 +116,7 @@ export function CanvasPage({
         );
       })}
       {day.items
-        .filter((i) => !i.hidden)
+        .filter((i) => !i.hidden && (!crop || overlaps(i, crop)))
         .map((i) => {
           const node = (
             <CanvasItemView
