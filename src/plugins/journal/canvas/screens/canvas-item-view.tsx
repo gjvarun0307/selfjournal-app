@@ -16,7 +16,7 @@ function fieldText(entry: JournalEntry | undefined, source: string | null): stri
 }
 
 /** Thumb below this many device pixels of width, full above. */
-const THUMB_MAX_PX = 400;
+const THUMB_MAX_PX = 640;
 
 /**
  * One canvas item, positioned on a page `widthPx` wide. Text kinds have automatic height and report it
