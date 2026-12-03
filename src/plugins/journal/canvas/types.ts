@@ -1,0 +1,57 @@
+import type { DayKey } from "@/core/days/days";
+import type { CardTint } from "@/core/entry-types/types";
+import type { JournalEntry } from "../journal-service";
+
+export type ItemKind = "field" | "photo" | "links" | "text" | "photo_day";
+
+/** Page units: page width = 1. `x`/`y` is the top-left of the unrotated box. */
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface Transform extends Rect {
+  /** Degrees about the centre. */
+  rotation: number;
+  /** Font size in page units, or null. */
+  font: number | null;
+}
+
+export interface ItemStyle {
+  role?: "title" | "note" | "tag" | "rating" | "links" | "photo";
+  tint?: CardTint;
+  mat?: boolean;
+}
+
+export interface CanvasItem extends Transform {
+  id: string;
+  day: DayKey;
+  entryId: string | null;
+  kind: ItemKind;
+  source: string | null;
+  body: string | null;
+  style: ItemStyle;
+  z: number;
+  hidden: boolean;
+  touched: boolean;
+}
+
+export interface CanvasFrame extends Rect {
+  entryId: string;
+  day: DayKey;
+  sized: boolean;
+  createdAt: number;
+}
+
+export type JournalView = "cards" | "canvas";
+
+export interface CanvasDay {
+  day: DayKey;
+  frames: CanvasFrame[];
+  /** z ascending, hidden included. */
+  items: CanvasItem[];
+  entries: Record<string, JournalEntry>;
+  height: number;
+}
