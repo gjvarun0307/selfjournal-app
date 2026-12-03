@@ -230,6 +230,28 @@ describe("removing, restoring and adding stats", () => {
   });
 });
 
+describe("stat changes tell Gamification to recheck", () => {
+  it("removing, restoring and adding a stat each emit lifestats.changed with a valid payload", async () => {
+    const { svc, changed } = await setup();
+    await svc.remove("craft");
+    expect(changed).toEqual([{ statIds: ["craft"], day: TODAY }]);
+    await svc.restore("craft");
+    expect(changed[1]).toEqual({ statIds: ["craft"], day: TODAY });
+    await svc.remove("craft");
+    const id = await svc.add("Sleep", "\u{1F634}");
+    expect(changed[changed.length - 1]).toEqual({ statIds: [id], day: TODAY });
+    expect(changed).toHaveLength(4);
+  });
+
+  it("emits nothing when the stat was already removed or shown", async () => {
+    const { svc, changed } = await setup();
+    await svc.restore("craft");
+    await svc.remove("craft");
+    await svc.remove("craft");
+    expect(changed).toHaveLength(1);
+  });
+});
+
 describe("rename", () => {
   it("needs a name of 1 to 20 characters", async () => {
     const { svc } = await setup();

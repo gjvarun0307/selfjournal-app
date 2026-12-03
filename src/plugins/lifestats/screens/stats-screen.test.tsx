@@ -1,3 +1,4 @@
+import { Keyboard } from "react-native";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 
 import { AppProvider, type AppServices } from "@/core/app-provider";
@@ -117,6 +118,24 @@ describe("LifeStatsScreen", () => {
 });
 
 describe("LifeStatsScreen feeds row", () => {
+  it("closes the keyboard when the emoji button opens the emoji sheet", async () => {
+    await setup();
+    const dismiss = jest.spyOn(Keyboard, "dismiss");
+    await fireEvent.press(await screen.findByLabelText(/^Body, rank 1, edit/));
+    await fireEvent.press(await screen.findByLabelText(/^Emoji .*, change/));
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("A few to start with")).toBeTruthy();
+  });
+
+  it("offers a yellow heart, not a red one, among the emoji shortcuts", async () => {
+    await setup();
+    await fireEvent.press(await screen.findByLabelText(/^Body, rank 1, edit/));
+    await fireEvent.press(await screen.findByLabelText(/^Emoji .*, change/));
+    await screen.findByText("A few to start with");
+    expect(screen.queryByText("\u2764\uFE0F")).toBeNull();
+    expect(screen.getAllByText("\u{1F49B}").length).toBeGreaterThan(0);
+  });
+
   it("opens What feeds each stat", async () => {
     await setup();
     await fireEvent.press(await screen.findByText("What feeds each stat"));

@@ -12,7 +12,7 @@ const WORDS: [StatHint, string[]][] = [
   ["heart", ["call", "friend", "family", "thank"]],
 ];
 
-const bare = (s: string) => s.replace(/️/g, "");
+const bare = (s: string) => s.replace(/\uFE0F/g, "");
 
 /** The default stat a habit most likely feeds: by emoji, then by whole words in its name. */
 export function habitStatHint(name: string, emoji: string): StatHint {

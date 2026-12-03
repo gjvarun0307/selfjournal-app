@@ -65,10 +65,18 @@ describe("LifeStatsMeSection", () => {
     expect(screen.queryByText("Craft")).toBeNull();
   });
 
-  it("opens Life stats", async () => {
+  it("has a Life stats heading and per-stat rank labels outside the open button", async () => {
     const { ui } = await setup();
     await render(ui());
-    fireEvent.press(await screen.findByRole("button", { name: "Life stats, open" }));
+    expect(await screen.findByRole("header", { name: "Life stats" })).toBeTruthy();
+    expect(screen.queryByLabelText("Life stats, open")).toBeNull();
+    expect(screen.getByLabelText("Body, rank 1")).toBeTruthy();
+  });
+
+  it("opens Life stats from its own button", async () => {
+    const { ui } = await setup();
+    await render(ui());
+    fireEvent.press(await screen.findByRole("button", { name: "Open Life stats" }));
     expect(router.push).toHaveBeenCalledWith("/lifestats");
   });
 
