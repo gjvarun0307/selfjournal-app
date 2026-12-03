@@ -1,7 +1,7 @@
-import { useContext, useEffect, useEffectEvent, type ReactNode } from "react";
+import { useContext, useEffect, useEffectEvent, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import {
   BackHandler,
-  KeyboardAvoidingView,
+  Keyboard,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -31,6 +31,22 @@ export function sheetBehindProps(open: boolean): {
   return { importantForAccessibility: open ? "no-hide-descendants" : "auto" };
 }
 
+/** Where a view sits in the window (top edge and height), in the same units as the keyboard's `screenY`. */
+export interface WindowFrame {
+  top: number;
+  height: number;
+}
+
+/**
+ * How far the soft keyboard reaches into a view: the part of the view below the keyboard's top edge.
+ * Both are window coordinates, so this holds wherever the view sits (under a stack header, above a tab bar).
+ * 0 while the keyboard is closed, before the view is measured, or when the keyboard is below the view.
+ */
+export function keyboardOverlap(frame: WindowFrame | null, keyboardTop: number | null): number {
+  if (!frame || keyboardTop == null) return 0;
+  return Math.max(0, frame.top + frame.height - keyboardTop);
+}
+
 /**
  * A bottom sheet drawn inside the screen's own tree: an absolutely positioned overlay with a dimmed
  * backdrop and a panel that slides up. It is deliberately not an RN `Modal`, so the app-lock overlay
@@ -55,6 +71,19 @@ export function Sheet({
   // Read the context directly so the sheet still renders without a SafeAreaProvider (0 inset).
   const bottomInset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
   const close = useEffectEvent(onClose);
+  const rootRef = useRef<ComponentRef<typeof View>>(null);
+  const [frame, setFrame] = useState<WindowFrame | null>(null);
+  // Starts from the keyboard already on screen (a sheet opened while a field has focus).
+  const [keyboardTop, setKeyboardTop] = useState<number | null>(() => Keyboard.metrics()?.screenY ?? null);
+
+  useEffect(() => {
+    const shown = Keyboard.addListener("keyboardDidShow", (e) => setKeyboardTop(e.endCoordinates.screenY));
+    const hidden = Keyboard.addListener("keyboardDidHide", () => setKeyboardTop(null));
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
+  }, []);
 
   useEffect(() => {
     if (!visible) return;
@@ -68,7 +97,12 @@ export function Sheet({
   if (!visible) return null;
 
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+    <View
+      ref={rootRef}
+      style={StyleSheet.absoluteFill}
+      pointerEvents="box-none"
+      onLayout={() => rootRef.current?.measureInWindow((_x, y, _w, height) => setFrame({ top: y, height }))}
+    >
       <Animated.View
         entering={FadeIn.duration(200).easing(EASE_OUT)}
         exiting={FadeOut.duration(150).easing(EASE_OUT)}
@@ -84,12 +118,19 @@ export function Sheet({
           ]}
         />
       </Animated.View>
-      {/* Edge-to-edge Android doesn't resize the window for the keyboard: pad by its height so the panel sits above it. */}
-      <KeyboardAvoidingView
+      {/*
+        Edge-to-edge Android doesn't resize the window for the keyboard: pad by how far the keyboard reaches
+        into this sheet so the panel sits above it. Measured in window coordinates, because the sheet may start
+        below a header and end above a tab bar (RN's KeyboardAvoidingView mixes its parent-relative frame with
+        the keyboard's window position, which is off by the header height).
+      */}
+      <View
         testID="sheet-keyboard-avoider"
-        behavior="padding"
         pointerEvents="box-none"
-        style={[StyleSheet.absoluteFill, { justifyContent: "flex-end" }]}
+        style={[
+          StyleSheet.absoluteFill,
+          { justifyContent: "flex-end", paddingBottom: keyboardOverlap(frame, keyboardTop) },
+        ]}
       >
         <Animated.View
           entering={SlideInDown.duration(300).easing(EASE_SHEET)}
@@ -130,7 +171,7 @@ export function Sheet({
             {children}
           </ScrollView>
         </Animated.View>
-      </KeyboardAvoidingView>
+      </View>
     </View>
   );
 }
