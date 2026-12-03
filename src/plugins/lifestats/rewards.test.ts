@@ -33,6 +33,10 @@ describe("lifestatsRewards", () => {
     expect(() => validateRewards("lifestats", lifestatsRewards)).not.toThrow();
   });
 
+  it("is quiet: rank trophies never show a banner (spec §2)", () => {
+    expect(lifestatsRewards.quiet).toBe(true);
+  });
+
   it("measures rank 1 everywhere on a fresh DB", async () => {
     const ctx = await setup();
     expect(await lifestatsRewards.measure(ctx)).toEqual({ bestRank: 1, minRank: 1 });

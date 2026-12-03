@@ -31,6 +31,7 @@ A plugin can add XP and achievements with `PluginDefinition.rewards` (`RewardsCo
 - `achievements`: `{ id, title, description, icon (one emoji), tier (bronze | silver | gold), hidden?, measure, target }`. `id` is `<pluginId>.<name>`, never `<pluginId>.platinum` (the host adds platinum itself). Unlocked when the best value of `measure` reaches `target` (a positive integer). No achievements that need another plugin's data.
 - `measure(ctx)` returns `{ [measureName]: number }`. Read only your own tables. Values are best-so-far: a lower number later never takes anything back. `recheckOn` lists the events after which Gamification re-runs `measure`.
 - `platinum: { title, description, icon }` (optional) names the plugin's platinum trophy, earned with all its non-hidden achievements.
+- `quiet: true` (optional): your unlocks (platinum too) still count, give XP, emit `gamification.unlocked` and show in the trophy case, but never as a banner. Life stats uses it (no rank-up banners).
 - Things only ever go up: never delete or lower anything in response to an untick, slip or deletion.
 
 ## Contributing Life stats actions

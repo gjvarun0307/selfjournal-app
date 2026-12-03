@@ -45,6 +45,8 @@ export interface RewardsContribution {
   recheckOn?: (keyof AppEvents)[];
   measure(ctx: PluginContext): Promise<Record<string, number>>;
   platinum?: { title: string; description: string; icon: string };
+  /** Unlocks (platinum too) still count, emit and show in the trophy case, but never as a banner. */
+  quiet?: boolean;
 }
 
 export interface RewardSource {

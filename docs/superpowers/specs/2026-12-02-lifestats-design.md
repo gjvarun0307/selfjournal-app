@@ -116,6 +116,7 @@ In `src/core/lifestats/types.ts`:
 - `lifestats.rank-five` gold "Rank five": any stat reaches rank 5.
 - Platinum "All-rounder".
 - Measures from current ranks; Gamification keeps the best, so decay never takes a trophy back. `recheckOn: ["lifestats.changed"]`.
+- `quiet: true`: these trophies unlock without a banner (§2: no rank-up banners); they show in the trophy case. (User ruling 2026-12-02.)
 
 ## 7. Left to the builder
 Component structure, the exact chart geometry and label placement, copy beyond what's quoted above, test layout, and the order of tasks.

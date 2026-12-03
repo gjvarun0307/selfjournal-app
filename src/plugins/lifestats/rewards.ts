@@ -18,4 +18,6 @@ export const lifestatsRewards: RewardsContribution = {
     { id: "lifestats.rank-five", title: "Rank five", description: "Reach rank 5 in any stat.", icon: "⭐", tier: "gold", measure: "bestRank", target: 5 },
   ],
   platinum: { title: "All-rounder", description: "Collect every Life stats trophy.", icon: "🌈" },
+  // Spec §2: no rank-up banners; ranks show on Me, trophies in the trophy case.
+  quiet: true,
 };
