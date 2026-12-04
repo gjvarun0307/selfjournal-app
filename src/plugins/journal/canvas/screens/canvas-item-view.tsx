@@ -106,6 +106,7 @@ export function CanvasItemView({
           </View>
         );
       }
+      // Linked notes are always handwritten, matching `arrange`.
       return slip(text, item.style.tint ? colors.tints[item.style.tint] : undefined, true);
     }
     case "text":
