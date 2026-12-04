@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { BackHandler, Pressable, StyleSheet, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Svg, { Path } from "react-native-svg";
 
@@ -16,7 +16,8 @@ const SIZE_NAMES = ["Thin", "Medium", "Thick"];
  * page coordinates (`x / widthPx`, `topUnits + y / widthPx`); the toolbar under it picks the ink and the
  * pen size, undoes the last stroke, and cancels or hands the strokes over. The stroke in progress lives in
  * a ref and is redrawn at most once a frame, so drawing never waits on a render per move. Points stop at
- * MAX_DOODLE_POINTS for the whole doodle. It can't be used with TalkBack (the + sheet's row says so).
+ * MAX_DOODLE_POINTS for the whole doodle. Back keeps a drawing (see `onBack`). It can't be used with
+ * TalkBack (the + sheet's row says so).
  */
 export function DrawLayer({
   widthPx,
@@ -45,6 +46,17 @@ export function DrawLayer({
     },
     [],
   );
+
+  // Gesture navigation turns a stroke that starts at the screen's edge into Back: it never discards a
+  // drawing (Cancel does). With nothing drawn yet, Back leaves draw mode.
+  const onBack = useEffectEvent(() => {
+    if (strokes.length === 0 && drawing.current === null) onCancel();
+    return true;
+  });
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => onBack());
+    return () => sub.remove();
+  }, []);
 
   const redraw = () => {
     if (frame.current !== null) return;

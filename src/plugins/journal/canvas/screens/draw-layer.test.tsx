@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { BackHandler } from "react-native";
 import { GestureHandlerRootView, State } from "react-native-gesture-handler";
 import { createGestureController, fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 
@@ -130,5 +131,36 @@ describe("DrawLayer", () => {
     await press("Done");
     const strokes = onDone.mock.calls[0][0];
     expect(strokes.map((s) => s.pts.length / 2)).toEqual([MAX_DOODLE_POINTS - 10, 10]);
+  });
+
+  describe("Back while drawing", () => {
+    // Gesture navigation turns a stroke that starts at the screen's edge into Back.
+    type Handler = Parameters<typeof BackHandler.addEventListener>[1];
+    let handlers: Handler[] = [];
+    beforeEach(() => {
+      handlers = [];
+      jest.spyOn(BackHandler, "addEventListener").mockImplementation((_event, handler) => {
+        handlers.push(handler);
+        return { remove: () => (handlers = handlers.filter((h) => h !== handler)) };
+      });
+    });
+    afterEach(() => jest.restoreAllMocks());
+    /** Runs the latest listener first, like Android; true when one handled it. */
+    const back = () => act(async () => [...handlers].reverse().some((h) => h({} as Parameters<Handler>[0]) === true));
+
+    it("keeps the strokes and stays in draw mode", async () => {
+      const { onDone, onCancel } = await setup();
+      await draw([40, 80], [80, 120]);
+      expect(await back()).toBe(true);
+      expect(onCancel).not.toHaveBeenCalled();
+      await press("Done");
+      expect(onDone.mock.calls[0][0]).toHaveLength(1);
+    });
+
+    it("with nothing drawn yet, cancels draw mode", async () => {
+      const { onCancel } = await setup();
+      expect(await back()).toBe(true);
+      expect(onCancel).toHaveBeenCalledTimes(1);
+    });
   });
 });
