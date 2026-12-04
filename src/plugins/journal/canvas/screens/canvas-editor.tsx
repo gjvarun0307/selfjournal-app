@@ -75,7 +75,9 @@ export function CanvasEditor({ day }: { day: DayKey }) {
   const [picked, setPicked] = useState<Selection>(null);
   const [confirming, setConfirming] = useState(false);
   const [adding, setAdding] = useState(false);
+  // A failed read keeps `true`: the service treats a missing setting as on.
   const [variation, setVariation] = useState(true);
+  const variationTouched = useRef(false);
   const [note, setNote] = useState<NoteDraft>(null);
   const [stickers, setStickers] = useState(false);
   const [tapes, setTapes] = useState(false);
@@ -139,7 +141,7 @@ export function CanvasEditor({ day }: { day: DayKey }) {
     let live = true;
     canvas
       .variation()
-      .then((on) => live && setVariation(on))
+      .then((on) => live && !variationTouched.current && setVariation(on))
       .catch((e) => console.warn("[Journal] could not read the layout setting", e));
     return () => {
       live = false;
@@ -552,8 +554,14 @@ export function CanvasEditor({ day }: { day: DayKey }) {
         onDoodle={startDrawing}
         variation={variation}
         onVariation={(on) => {
+          variationTouched.current = true;
           setVariation(on);
-          run(canvas.setVariation(on));
+          run(
+            canvas.setVariation(on).catch((e) => {
+              setVariation(!on);
+              throw e;
+            }),
+          );
         }}
       />
       <StickerTray visible={stickers} day={day} onPick={addSticker} onClose={() => setStickers(false)} />
