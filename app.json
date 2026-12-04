@@ -8,9 +8,7 @@
     "scheme": "selfjournal",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon",
-      "infoPlist": {},
-      "bundleIdentifier": "app.selfjournal"
+      "icon": "./assets/expo.icon"
     },
     "android": {
       "adaptiveIcon": {

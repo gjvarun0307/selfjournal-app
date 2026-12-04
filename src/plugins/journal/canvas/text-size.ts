@@ -3,7 +3,7 @@ import type { ItemKind } from "./types";
 /** Font sizes in page units (page width = 1). */
 export const FONT = { title: 0.07, note: 0.042, tag: 0.038, rating: 0.05, links: 0.036, dayNote: 0.045 } as const;
 
-/** Average glyph width as a fraction of the font size, per face. */
+/** Average glyph width as a fraction of the font size, per face. The hand 0.42 was measured once, on an emulator day note. */
 const CHAR_WIDTH = { app: 0.52, hand: 0.42 } as const;
 const LINE_HEIGHT = 1.35;
 const SLIP_PADDING = 0.04;
