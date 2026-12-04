@@ -4,6 +4,9 @@ import type { Tier } from "@/core/rewards/types";
 /** D2: tape colour names stored in rows; the colour values come with the tape view. */
 export type TapeColor = "rose" | "sage" | "sky" | "butter" | "lilac" | "kraft";
 export const TAPE_COLORS: readonly TapeColor[] = ["rose", "sage", "sky", "butter", "lilac", "kraft"];
+/** D2: doodle pen names stored in rows; "ink" is `colors.canvas.ink`. */
+export type PenColor = "ink" | "blue" | "green" | "plum" | "amber";
+export const PEN_COLORS: readonly PenColor[] = ["ink", "blue", "green", "plum", "amber"];
 
 export type ColorTokens = {
   background: string;
@@ -23,7 +26,7 @@ export type ColorTokens = {
   /** Muted trophy tier colours, for a tier's dot only (text stays `text`/`textMuted` for contrast). */
   tiers: Record<Tier, string>;
   /** Journal canvas page: paper, grid dots, frame outline, photo mat, ink for text on paper. */
-  canvas: { paper: string; dot: string; frameLine: string; mat: string; ink: string; tape: Record<TapeColor, string> };
+  canvas: { paper: string; dot: string; frameLine: string; mat: string; ink: string; tape: Record<TapeColor, string>; pen: Record<Exclude<PenColor, "ink">, string> };
 };
 
 // Warm paper / ink palettes. Deliberately no red "danger" colour.
@@ -53,7 +56,7 @@ const light: ColorTokens = {
     gold: "#B8932E",
     platinum: "#7A8FA8",
   },
-  canvas: { paper: "#F4ECD8", dot: "#E3D8BF", frameLine: "#B9A98A", mat: "#FFFFFF", ink: "#3A2F22", tape: { rose: "#F0B8C4", sage: "#B5CDB0", sky: "#A9CBE3", butter: "#F2DE9A", lilac: "#CDBBE3", kraft: "#CDB08A" } },
+  canvas: { paper: "#F4ECD8", dot: "#E3D8BF", frameLine: "#B9A98A", mat: "#FFFFFF", ink: "#3A2F22", tape: { rose: "#F0B8C4", sage: "#B5CDB0", sky: "#A9CBE3", butter: "#F2DE9A", lilac: "#CDBBE3", kraft: "#CDB08A" }, pen: { blue: "#2F5D8A", green: "#3F6B43", plum: "#6B3F6E", amber: "#A66A1F" } },
 };
 
 const dark: ColorTokens = {
@@ -82,7 +85,7 @@ const dark: ColorTokens = {
     gold: "#E2C25E",
     platinum: "#AEC0D8",
   },
-  canvas: { paper: "#2A251D", dot: "#3A3328", frameLine: "#6E6250", mat: "#EDE6D8", ink: "#F1EAD9", tape: { rose: "#C98499", sage: "#7FA079", sky: "#6E9CBF", butter: "#C9AE5E", lilac: "#9F86C0", kraft: "#A8875C" } },
+  canvas: { paper: "#2A251D", dot: "#3A3328", frameLine: "#6E6250", mat: "#EDE6D8", ink: "#F1EAD9", tape: { rose: "#C98499", sage: "#7FA079", sky: "#6E9CBF", butter: "#C9AE5E", lilac: "#9F86C0", kraft: "#A8875C" }, pen: { blue: "#8FB8E0", green: "#9CC79A", plum: "#C6A0CB", amber: "#E0B26A" } },
 };
 
 export const tokens = {
@@ -92,3 +95,8 @@ export const tokens = {
   radius: { sm: 6, md: 12, lg: 20, pill: 999 },
   font: { body: 16, small: 13, title: 22, heading: 28 },
 } as const;
+
+/** The colour of a doodle pen on the paper, for the given scheme's tokens. */
+export function penColor(colors: ColorTokens, name: PenColor): string {
+  return name === "ink" ? colors.canvas.ink : colors.canvas.pen[name];
+}

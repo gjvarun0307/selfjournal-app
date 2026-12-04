@@ -6,6 +6,7 @@ import { createTestServices } from "@/core/test-services";
 import { ALL_PLUGINS } from "@/plugins";
 import { createJournalService } from "../journal-service";
 import { CanvasInvalidError, carriedBy, createCanvasService, getCanvasService } from "./canvas-service";
+import { parseDoodle } from "./doodle";
 import { contentBottom, fullyInside, pageHeight } from "./geometry";
 import { estimateTextHeight, FONT } from "./text-size";
 import type { CanvasItem, Transform } from "./types";
@@ -219,6 +220,26 @@ describe("CanvasService", () => {
       expect((await lo.canvas.addTape(DAY, "rose", at)).rotation).toBe(-12);
       await lo.canvas.setVariation(false);
       expect((await lo.canvas.addTape(DAY, "rose", at)).rotation).toBe(0);
+    });
+
+    it("addDoodle stores the box and body, on top", async () => {
+      const { canvas } = await setup();
+      const first = await canvas.addTape(DAY, "sage", at);
+      const d = (await canvas.addDoodle(DAY, [{ pen: "blue", width: 0.012, pts: [0.2, 0.3, 0.4, 0.3, 0.4, 0.5] }]))!;
+      expect(d).toMatchObject({ kind: "doodle", rotation: 0, source: null, style: {}, z: first.z + 1 });
+      expect(d.x).toBeCloseTo(0.194, 9);
+      expect(d.w).toBeCloseTo(0.212, 9);
+      expect(parseDoodle(d.body)!.strokes[0].pen).toBe("blue");
+      expect(byId((await canvas.load(DAY)).items, d.id).body).toBe(d.body);
+    });
+
+    it("addDoodle with no points adds nothing and doesn't notify", async () => {
+      const { canvas } = await setup();
+      const listener = jest.fn();
+      canvas.subscribe(listener);
+      expect(await canvas.addDoodle(DAY, [{ pen: "ink", width: 0.012, pts: [] }])).toBeNull();
+      expect(listener).not.toHaveBeenCalled();
+      expect((await canvas.load(DAY)).items).toHaveLength(0);
     });
 
     it("addTape refuses an unknown colour", async () => {

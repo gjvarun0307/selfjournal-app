@@ -6,6 +6,7 @@ import type { EntryTypeDefinition } from "@/core/entry-types/types";
 import type { PluginContext } from "@/core/plugins/types";
 import { TAPE_COLORS, type TapeColor } from "@/theme/tokens";
 import { getJournalService } from "../journal-service";
+import { toDoodle, type DrawnStroke } from "./doodle";
 import { clampFrame, clampItem, contentBottom, fullyInside, pageHeight } from "./geometry";
 import { planReconcile, type ReconcilePlan } from "./reconcile";
 import { estimateTextHeight, FONT } from "./text-size";
@@ -44,6 +45,8 @@ export interface CanvasService {
   addSticker(day: DayKey, s: StickerChoice, at: { x: number; y: number }): Promise<CanvasItem>;
   /** A washi tape strip centred on `at`, on top. Tilts in -12..12 degrees while variation is on. */
   addTape(day: DayKey, color: TapeColor, at: { x: number; y: number }): Promise<CanvasItem>;
+  /** A doodle at the strokes' own place, on top; null (nothing added) when there are no points. */
+  addDoodle(day: DayKey, strokes: DrawnStroke[]): Promise<CanvasItem | null>;
   /** Whether layouts vary a little (default on). */
   variation(): Promise<boolean>;
   setVariation(on: boolean): Promise<void>;
@@ -471,6 +474,19 @@ export function createCanvasService(
           style: { tape: color },
           ...centred(at, TAPE_W, TAPE_H, null),
           rotation,
+        });
+      });
+    },
+    addDoodle(day, strokes) {
+      return serial(async () => {
+        const d = toDoodle(strokes);
+        if (!d) return null;
+        return insertDayItem(day, {
+          kind: "doodle",
+          source: null,
+          body: JSON.stringify(d.body),
+          style: {},
+          ...clampItem({ ...d.box, rotation: 0, font: null }),
         });
       });
     },
