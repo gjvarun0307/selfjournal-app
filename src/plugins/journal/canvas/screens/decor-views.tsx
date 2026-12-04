@@ -3,7 +3,9 @@ import { useReducedMotion } from "react-native-reanimated";
 import Svg, { Defs, Path, Pattern, Rect as SvgRect } from "react-native-svg";
 
 import { MediaImage } from "@/core/media/media-image";
+import { penColor } from "@/theme/tokens";
 import { useTheme } from "@/theme/use-theme";
+import { parseDoodle, strokePath } from "../doodle";
 import { tapePath } from "../tape-path";
 import type { CanvasItem } from "../types";
 
@@ -121,6 +123,47 @@ export function GifView({ item, widthPx, animate }: { item: CanvasItem; widthPx:
         size={animate && !reduced ? "full" : "thumb"}
         style={{ width: "100%", height: "100%", aspectRatio: undefined }}
       />
+    </View>
+  );
+}
+
+/**
+ * A doodle from its row alone: one round-capped path per stroke, its width the stroke's `size` × the box
+ * width. A body that doesn't parse (corrupt, or a later version) draws an empty box, still selectable.
+ */
+export function DoodleView({ item, widthPx }: { item: CanvasItem; widthPx: number }) {
+  const { colors } = useTheme();
+  const w = item.w * widthPx;
+  const h = item.h * widthPx;
+  const doodle = parseDoodle(item.body);
+  return (
+    <View
+      testID={`canvas-item-${item.id}`}
+      style={{
+        position: "absolute",
+        left: item.x * widthPx,
+        top: item.y * widthPx,
+        width: w,
+        height: h,
+        transform: [{ rotate: `${item.rotation}deg` }],
+      }}
+    >
+      {doodle ? (
+        <Svg width={w} height={h}>
+          {doodle.strokes.map((s, i) => (
+            <Path
+              key={i}
+              testID={`doodle-stroke-${i}`}
+              d={strokePath(s.pts, w, h)}
+              stroke={penColor(colors, s.pen)}
+              strokeWidth={s.size * w}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="none"
+            />
+          ))}
+        </Svg>
+      ) : null}
     </View>
   );
 }

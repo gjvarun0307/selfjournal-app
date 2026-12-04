@@ -23,12 +23,14 @@ import type { TapeColor } from "@/theme/tokens";
 import { useTheme } from "@/theme/use-theme";
 import { pickGif, pickImages } from "../../pick-images";
 import { carriedBy } from "../canvas-service";
+import type { DrawnStroke } from "../doodle";
 import { applyPinch, itemAt } from "../geometry";
 import type { CanvasItem, StickerChoice, Transform } from "../types";
 import { useCanvas, useCanvasDay } from "../use-canvas";
 import { AddButton, AddSheet } from "./add-sheet";
 import { CanvasPage } from "./canvas-page";
 import { FrameNode, FrameSurface, itemLabel, ItemNode, resetLive, TAP_MAX_DISTANCE, type Live } from "./canvas-nodes";
+import { DrawLayer } from "./draw-layer";
 import { NoteSheet } from "./note-sheet";
 import { SelectionBar } from "./selection-bar";
 import { StickerTray } from "./sticker-tray";
@@ -57,8 +59,10 @@ const transformOf = (i: CanvasItem): Transform => ({ x: i.x, y: i.y, w: i.w, h: 
  * The day's canvas, editable: tap to select an item or a frame, drag the selection with one finger,
  * pinch and twist a selected item with two, resize a selected frame from its corner knob. The selection
  * bar under the page holds the rest. Every change is written once, when the gesture ends; the live
- * offset stays on screen until the reloaded day arrives. The + button adds an entry, a text note or a
- * photo; a new note or photo lands at the centre of the visible part of the page, selected.
+ * offset stays on screen until the reloaded day arrives. The + button adds an entry, a text note, a
+ * photo, a sticker, tape, a doodle or a GIF; a new day item lands at the centre of the visible part of the
+ * page (a doodle where it was drawn), selected. While drawing, the page holds still and the + button and
+ * the selection bar step aside.
  */
 export function CanvasEditor({ day }: { day: DayKey }) {
   const { colors, space, font } = useTheme();
@@ -75,6 +79,8 @@ export function CanvasEditor({ day }: { day: DayKey }) {
   const [stickers, setStickers] = useState(false);
   const [tapes, setTapes] = useState(false);
   const [photoNote, setPhotoNote] = useState<string | null>(null);
+  // Draw mode, and where the visible page starts (page units) when it began; the page doesn't scroll in it.
+  const [drawing, setDrawing] = useState<{ top: number } | null>(null);
   // Two fingers are pinching or twisting; `twistRound` counts locks and day changes (see `twist` below).
   const [twisting, setTwisting] = useState(false);
   const [twistRound, setTwistRound] = useState(0);
@@ -88,6 +94,7 @@ export function CanvasEditor({ day }: { day: DayKey }) {
     setStickers(false);
     setTapes(false);
     setPhotoNote(null);
+    setDrawing(null);
     setTwisting(false);
     setTwistRound((r) => r + 1);
   }
@@ -95,6 +102,7 @@ export function CanvasEditor({ day }: { day: DayKey }) {
     setPicked(null);
     setConfirming(false);
     setPhotoNote(null);
+    setDrawing(null);
     setTwisting(false);
     setTwistRound((r) => r + 1);
   }
@@ -359,6 +367,21 @@ export function CanvasEditor({ day }: { day: DayKey }) {
     setTapes(false);
     run(canvas.addTape(day, c, centre()).then((added) => select({ kind: "item", id: added.id })));
   };
+  const startDrawing = () => {
+    setAdding(false);
+    setPhotoNote(null);
+    select(null);
+    setDrawing({ top: scrollY.current / width });
+  };
+  const addDoodle = (strokes: DrawnStroke[]) => {
+    setDrawing(null);
+    if (strokes.length === 0) return;
+    run(
+      canvas.addDoodle(day, strokes).then((added) => {
+        if (added) select({ kind: "item", id: added.id });
+      }),
+    );
+  };
   const saveNote = (body: string) => {
     setNote(null);
     if (note?.id) return run(canvas.editText(note.id, body));
@@ -366,17 +389,19 @@ export function CanvasEditor({ day }: { day: DayKey }) {
   };
 
   const empty = loaded.frames.length === 0 && loaded.items.length === 0;
+  // Views behind an open sheet, or under the draw layer, are hidden from TalkBack.
+  const covered = adding || note !== null || stickers || tapes || drawing !== null;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas.paper }}>
-      <View style={{ flex: 1 }} {...sheetBehindProps(adding || note !== null || stickers || tapes)}>
+      <View style={{ flex: 1 }} {...sheetBehindProps(covered)}>
         <ScrollView
           testID="canvas-scroll"
           style={{ flex: 1 }}
           requireToFail={[pan, resize]}
           // A second finger that lands a moment after the first would otherwise lose the pinch to the scroll.
           simultaneousWith={[pinch, rotate]}
-          scrollEnabled={!(twisting && selection?.kind === "item")}
+          scrollEnabled={drawing === null && !(twisting && selection?.kind === "item")}
           scrollEventThrottle={16}
           onScroll={(e) => {
             scrollY.current = e.nativeEvent.contentOffset.y;
@@ -476,10 +501,10 @@ export function CanvasEditor({ day }: { day: DayKey }) {
             {photoNote}
           </Text>
         ) : null}
-        <AddButton onPress={() => setAdding(true)} />
+        {drawing ? null : <AddButton onPress={() => setAdding(true)} />}
       </View>
-      {item || frame ? (
-        <View {...sheetBehindProps(adding || note !== null || stickers || tapes)}>
+      {(item || frame) && !drawing ? (
+        <View {...sheetBehindProps(covered)}>
           <SelectionBar
             day={loaded}
             item={item}
@@ -493,6 +518,7 @@ export function CanvasEditor({ day }: { day: DayKey }) {
           />
         </View>
       ) : null}
+      {drawing ? <DrawLayer widthPx={width} topUnits={drawing.top} onDone={addDoodle} onCancel={() => setDrawing(null)} /> : null}
       <AddSheet
         visible={adding}
         onClose={() => setAdding(false)}
@@ -511,6 +537,7 @@ export function CanvasEditor({ day }: { day: DayKey }) {
           setAdding(false);
           setTapes(true);
         }}
+        onDoodle={startDrawing}
       />
       <StickerTray visible={stickers} day={day} onPick={addSticker} onClose={() => setStickers(false)} />
       <TapePicker visible={tapes} onPick={addTape} onClose={() => setTapes(false)} />

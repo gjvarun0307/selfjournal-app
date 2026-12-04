@@ -1,9 +1,10 @@
 import { render, screen } from "@testing-library/react-native";
-import { StyleSheet } from "react-native";
+import { processColor, StyleSheet } from "react-native";
 
 import { tokens } from "@/theme/tokens";
 import type { CanvasItem } from "../types";
-import { GifView, StickerView, TapeView } from "./decor-views";
+import { itemLabel } from "./canvas-nodes";
+import { DoodleView, GifView, StickerView, TapeView } from "./decor-views";
 
 let mockReduced = false;
 jest.mock("react-native-reanimated", () => ({ useReducedMotion: () => mockReduced }));
@@ -79,5 +80,39 @@ describe("GifView", () => {
   it("GifView loads thumb when not animate", async () => {
     await render(<GifView item={gif} widthPx={400} animate={false} />);
     expect(mockSizes).toEqual(["m1:thumb"]);
+  });
+});
+
+describe("DoodleView", () => {
+  const doodle = (body: string): CanvasItem => ({ ...row({}), id: "d1", kind: "doodle", source: null, body, x: 0.1, y: 0.2, w: 0.5, h: 0.25, rotation: 0 });
+
+  it("doodle renders a path per stroke with the pen colour", async () => {
+    const body = JSON.stringify({
+      v: 1,
+      strokes: [
+        { pen: "blue", size: 0.04, pts: [0, 0, 1, 1] },
+        { pen: "ink", size: 0.02, pts: [0.5, 0.5] },
+      ],
+    });
+    await render(<DoodleView item={doodle(body)} widthPx={400} />);
+    const box = StyleSheet.flatten(screen.getByTestId("canvas-item-d1").props.style);
+    expect(box).toMatchObject({ left: 40, top: 80, width: 200, height: 100 });
+    const [blue, ink] = [screen.getByTestId("doodle-stroke-0"), screen.getByTestId("doodle-stroke-1")];
+    // react-native-svg hands the native view a processed colour.
+    const svgColor = (c: string) => ({ type: 0, payload: processColor(c) });
+    expect(blue.props.stroke).toEqual(svgColor(tokens.light.canvas.pen.blue));
+    expect(ink.props.stroke).toEqual(svgColor(tokens.light.canvas.ink));
+    // size × w × widthPx: 0.04 × 0.5 × 400.
+    expect(blue.props.strokeWidth).toBeCloseTo(8, 6);
+    // Native enums: 1 is round for both; no fill is null.
+    expect(blue.props).toMatchObject({ strokeLinecap: 1, strokeLinejoin: 1, fill: null });
+    expect(blue.props.d).toBe("M 0 0 L 200 100");
+  });
+
+  it("corrupt doodle renders empty, and is still listed as Doodle", async () => {
+    await render(<DoodleView item={doodle("{")} widthPx={400} />);
+    expect(screen.getByTestId("canvas-item-d1")).toBeTruthy();
+    expect(screen.queryByTestId("doodle-stroke-0")).toBeNull();
+    expect(itemLabel(doodle("{"), undefined, () => undefined, () => undefined)).toBe("Doodle");
   });
 });
