@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 
 import { AppProvider, type AppServices } from "@/core/app-provider";
 import { PluginHost } from "@/core/plugins/host";
@@ -236,6 +237,20 @@ describe("JournalDayScreen", () => {
       await view();
       expect(await screen.findByText(EMPTY_CANVAS_COPY)).toBeTruthy();
     });
+  });
+
+  it("lets the view toggle and Today wrap onto a second line rather than run off a narrow screen", async () => {
+    const { tree } = await setup();
+    await render(tree(shiftDay(today(), -2)));
+    await screen.findByLabelText("Today");
+    // On a 720 px emulator screen the toggle and Today were pushed past the right edge, out of reach.
+    const flat = (testID: string) => StyleSheet.flatten(screen.getByTestId(testID).props.style);
+    expect(flat("day-header")).toMatchObject({ flexDirection: "row", flexWrap: "wrap" });
+    // Toggle and Today stay together, pushed to the right on whichever line they land.
+    const controls = screen.getByTestId("day-header-controls");
+    expect(flat("day-header-controls")).toMatchObject({ flexDirection: "row", marginLeft: "auto" });
+    expect(within(controls).getByLabelText("Cards")).toBeTruthy();
+    expect(within(controls).getByLabelText("Today")).toBeTruthy();
   });
 
   describe("initialDay", () => {
