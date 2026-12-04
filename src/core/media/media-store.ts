@@ -1,7 +1,11 @@
 import type { Db } from "@/core/db/types";
 import type { AppSettings } from "@/core/settings/app-settings";
 import {
+  GIF_MAX_BYTES,
+  MediaNotGifError,
+  MediaTooLargeError,
   MediaUnavailableError,
+  gifSize,
   type ImagePrep,
   type MediaCipher,
   type MediaFiles,
@@ -33,6 +37,7 @@ export interface MediaStoreDeps {
 }
 
 const fileName = (id: string, size: MediaSize) => `${id}.${size}`;
+const toMime = (m: string): MediaRecord["mime"] => (m === "image/gif" ? "image/gif" : "image/jpeg");
 const SIZES: MediaSize[] = ["full", "thumb"];
 
 /** Small insertion-ordered LRU of decrypted data URIs. Memory only. */
@@ -65,6 +70,9 @@ export function createMediaStore(deps: MediaStoreDeps): MediaStore {
   const { db, settings, files, prep } = deps;
   const now = deps.now ?? Date.now;
   const caches: Record<MediaSize, Lru> = { thumb: new Lru(CACHE_LIMIT.thumb), full: new Lru(CACHE_LIMIT.full) };
+  /** Decrypted GIFs get their own LRU so they never evict photo fulls. */
+  const gifCache = new Lru(CACHE_LIMIT.full);
+  const cacheFor = (size: MediaSize, mime: MediaRecord["mime"]) => (size === "full" && mime === "image/gif" ? gifCache : caches[size]);
   /** Ids whose files are being written but whose row is not inserted yet; sweep must not treat them as orphans. */
   const inFlight = new Set<string>();
   /** Imports running right now, from the first prepare on; their temp files must survive a sweep. */
@@ -104,7 +112,10 @@ export function createMediaStore(deps: MediaStoreDeps): MediaStore {
   async function remove(ids: string[]): Promise<void> {
     if (ids.length === 0) return;
     generation++;
-    for (const id of ids) for (const size of SIZES) caches[size].delete(id);
+    for (const id of ids) {
+      for (const size of SIZES) caches[size].delete(id);
+      gifCache.delete(id);
+    }
     await db.run(`DELETE FROM media WHERE id IN (${placeholders(ids.length)})`, ids);
     for (const id of ids) await removeFiles(id);
   }
@@ -144,6 +155,43 @@ export function createMediaStore(deps: MediaStoreDeps): MediaStore {
       }
     },
 
+    async importGif(sourceUri) {
+      let id: string | null = null;
+      importing++;
+      try {
+        const bytes = await prep.readBytes(sourceUri);
+        const size = gifSize(bytes);
+        if (!size) throw new MediaNotGifError();
+        if (bytes.length > GIF_MAX_BYTES) throw new MediaTooLargeError();
+        const thumb = await prep.prepare(sourceUri, THUMB_MAX_EDGE, THUMB_COMPRESS);
+        const c = await cipher();
+        const sealedFull = await c.encrypt(bytes);
+        const sealedThumb = await c.encrypt(thumb.bytes);
+        const newId = deps.randomId();
+        id = newId;
+        inFlight.add(newId);
+        await files.write(fileName(newId, "full"), sealedFull);
+        await files.write(fileName(newId, "thumb"), sealedThumb);
+        const record: MediaRecord = { id: newId, mime: "image/gif", width: size.width, height: size.height };
+        await db.run(
+          "INSERT INTO media (id, mime, width, height, pending, created_at) VALUES (?, ?, ?, ?, 1, ?)",
+          [record.id, record.mime, record.width, record.height, now()],
+        );
+        return record;
+      } catch (e) {
+        if (id) await removeFiles(id);
+        throw e;
+      } finally {
+        importing--;
+        if (id) inFlight.delete(id);
+        try {
+          await prep.discard(sourceUri);
+        } catch (e) {
+          console.warn("[Media] could not delete the picked file", e);
+        }
+      }
+    },
+
     async commit(tx, ids) {
       if (ids.length === 0) return;
       await tx.run(`UPDATE media SET pending = 0 WHERE id IN (${placeholders(ids.length)})`, ids);
@@ -154,7 +202,7 @@ export function createMediaStore(deps: MediaStoreDeps): MediaStore {
         "SELECT id, mime, width, height FROM media WHERE id = ?",
         [id],
       );
-      return row ? { id: row.id, mime: row.mime, width: row.width, height: row.height } : null;
+      return row ? { id: row.id, mime: toMime(row.mime), width: row.width, height: row.height } : null;
     },
 
     async isPending(id) {
@@ -163,21 +211,25 @@ export function createMediaStore(deps: MediaStoreDeps): MediaStore {
     },
 
     async load(id, size) {
-      const cached = caches[size].get(id);
+      // A GIF's full is cached apart from photos; try it first (a photo id is never in it).
+      const cached = (size === "full" ? gifCache.get(id) : undefined) ?? caches[size].get(id);
       if (cached !== undefined) return cached;
       const startedAt = generation;
       let uri: string;
+      let mime: MediaRecord["mime"];
       try {
         const row = await db.first<{ mime: string }>("SELECT mime FROM media WHERE id = ?", [id]);
         if (!row) throw new MediaUnavailableError();
+        mime = toMime(row.mime);
         const sealed = await files.read(fileName(id, size));
         const c = await cipher();
-        uri = `data:${row.mime};base64,${await c.decryptToBase64(sealed)}`;
+        // A thumb is always a JPEG, even for a GIF.
+        uri = `data:${size === "thumb" ? "image/jpeg" : mime};base64,${await c.decryptToBase64(sealed)}`;
       } catch (e) {
         if (e instanceof MediaUnavailableError) throw e;
         throw new MediaUnavailableError(e instanceof Error ? e.message : undefined);
       }
-      if (generation === startedAt) caches[size].set(id, uri);
+      if (generation === startedAt) cacheFor(size, mime).set(id, uri);
       return uri;
     },
 
