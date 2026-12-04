@@ -122,7 +122,9 @@ export function ItemNode({
     width: item.w * pagePx,
     height: item.h * pagePx,
   };
-  const touchable = <GestureDetector gesture={tap}>{node}</GestureDetector>;
+  // Keyed so selecting mounts a new detector for the drag: a detector handed another gesture never
+  // receives touches again on the device.
+  const touchable = <GestureDetector key="tap" gesture={tap}>{node}</GestureDetector>;
 
   return (
     <Animated.View
@@ -135,7 +137,7 @@ export function ItemNode({
       ]}
     >
       <View pointerEvents="box-none" style={StyleSheet.absoluteFill} importantForAccessibility="no-hide-descendants">
-        {pan ? <GestureDetector gesture={pan}>{touchable}</GestureDetector> : touchable}
+        {pan ? <GestureDetector key="pan" gesture={pan}>{touchable}</GestureDetector> : touchable}
       </View>
       {label !== null ? (
         // What TalkBack focuses: the item's box, read by its label, with D10's actions. Touches pass through.

@@ -132,6 +132,35 @@ describe("CanvasEditor", () => {
     expect(screen.queryByLabelText("To front")).toBeNull();
   });
 
+  it("selecting an item by tap gives its drag a new detector instead of handing it the tap's", async () => {
+    const { canvas, show } = await setup();
+    const note = await canvas.addText(DAY, "Drag me", { x: 0.5, y: 0.3 });
+    await show();
+    // The host view each detector renders, found by the handler it carries.
+    type Host = { props: { handlerTags?: number[] }; children: (Host | string)[] };
+    const detectorOf = (testID: string) => {
+      const tag = getByGestureTestId(testID).handlerTag;
+      const find = (n: Host | string): Host | undefined => {
+        if (typeof n === "string") return undefined;
+        if (n.props.handlerTags?.includes(tag)) return n;
+        for (const c of n.children) {
+          const hit = find(c);
+          if (hit) return hit;
+        }
+        return undefined;
+      };
+      return find(screen.root as unknown as Host);
+    };
+    const tapDetector = detectorOf(`canvas-tap-${note.id}`);
+    expect(tapDetector).toBeDefined();
+    await tap(note.id);
+    // On the device a detector that switched from the tap to the drag never got a touch again, so an item
+    // selected by a tap couldn't be dragged (one selected as it was added could).
+    const panDetector = detectorOf("canvas-pan");
+    expect(panDetector).toBeDefined();
+    expect(panDetector).not.toBe(tapDetector);
+  });
+
   it("a finger that slides is not a tap: every select or deselect tap gives up past a short distance", async () => {
     const { journal, canvas, show } = await setup();
     const entry = await journal.create({ day: DAY, typeId: "journal.day", fields: { text: "Calm morning" }, photoIds: [] });
