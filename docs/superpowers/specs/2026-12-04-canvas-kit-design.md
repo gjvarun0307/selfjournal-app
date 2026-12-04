@@ -1,6 +1,6 @@
 # Canvas decorating kit: design (Plan 7b)
 
-*Date: 2026-12-04 · Status: draft for the user's approval. The user chose emoji die-cut stickers for now (drawn sticker art comes in a later version) and vector-stroke doodles. Everything marked **[Claude's call]** is open to correction.*
+*Date: 2026-12-04 · Status: approved by the user 2026-12-04 (every [Claude's call] accepted). The user chose emoji die-cut stickers for now (drawn sticker art comes in a later version) and vector-stroke doodles. Everything marked **[Claude's call]** is open to correction.*
 *Parent specs: `2026-11-11-selfjournal-app-design.md` §6.3 (canvas items), §6.6 (avoiding sameness), §6.7 (stickers), §9 (achievement stickers); `2026-12-03-canvas-design.md` (7a: page units, items, frames, the + sheet). Handoff: `plans/2026-12-03-plan-07a-outcome.md` ("Must do at the start of Plan 7b", K1–K4).*
 
 ## 1. Intent
