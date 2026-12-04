@@ -705,6 +705,21 @@ describe("CanvasEditor", () => {
       warn.mockRestore();
     });
 
+    it("the switch reads the setting and toggles it; the page reloads", async () => {
+      const { canvas, show } = await setup();
+      await canvas.setVariation(false);
+      await show();
+      await press("Add to the page");
+      const sw = await screen.findByLabelText("Vary layouts a little");
+      await waitFor(() => expect(screen.getByLabelText("Vary layouts a little").props.value).toBe(false));
+      const load = jest.spyOn(canvas, "load");
+      await fireEvent(sw, "valueChange", true);
+      expect(screen.getByLabelText("Vary layouts a little").props.value).toBe(true);
+      expect(await canvas.variation()).toBe(true);
+      await settle();
+      expect(load).toHaveBeenCalled();
+    });
+
     describe("GIF row", () => {
       const gifBytes = () => {
         const b = new Uint8Array(64);

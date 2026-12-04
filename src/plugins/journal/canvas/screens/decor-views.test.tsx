@@ -4,7 +4,7 @@ import { processColor, StyleSheet } from "react-native";
 import { tokens } from "@/theme/tokens";
 import type { CanvasItem } from "../types";
 import { itemLabel } from "./canvas-nodes";
-import { DoodleView, GifView, StickerView, TapeView } from "./decor-views";
+import { DoodleView, GifView, StickerView, TapeStrip, TapeView } from "./decor-views";
 
 let mockReduced = false;
 jest.mock("react-native-reanimated", () => ({ useReducedMotion: () => mockReduced }));
@@ -114,5 +114,13 @@ describe("DoodleView", () => {
     expect(screen.getByTestId("canvas-item-d1")).toBeTruthy();
     expect(screen.queryByTestId("doodle-stroke-0")).toBeNull();
     expect(itemLabel(doodle("{"), undefined, () => undefined, () => undefined)).toBe("Doodle");
+  });
+});
+
+describe("TapeStrip", () => {
+  it("draws at the given size", async () => {
+    await render(<TapeStrip color="sage" wPx={100} hPx={20} />);
+    const box = StyleSheet.flatten(screen.getByTestId("tape-strip").props.style);
+    expect(box).toMatchObject({ width: 100, height: 20 });
   });
 });

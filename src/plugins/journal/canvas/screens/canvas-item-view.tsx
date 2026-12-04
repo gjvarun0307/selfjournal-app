@@ -5,15 +5,16 @@ import { useTheme } from "@/theme/use-theme";
 import type { JournalEntry } from "../../journal-service";
 import { LinkChips } from "../../screens/link-chip";
 import { Rating, starSizeToFit } from "../../screens/rating";
+import { numberText } from "../../field-text";
 import { FONT } from "../text-size";
 import type { CanvasItem } from "../types";
-import { DoodleView, GifView, StickerView, TapeView } from "./decor-views";
+import { DoodleView, GifView, StickerView, TapeStrip, TapeView } from "./decor-views";
 
 /** The stored value of a field item as text, or null when the field is empty. */
-function fieldText(entry: JournalEntry | undefined, source: string | null): string | null {
+function fieldText(entry: JournalEntry | undefined, source: string | null, unit?: string): string | null {
   const v = source ? entry?.fields[source] : undefined;
   if (v === undefined || v === null || v === "") return null;
-  return String(v);
+  return typeof v === "number" ? numberText(v, unit) : String(v);
 }
 
 /** Thumb at or below this many device pixels of width, full above. */
@@ -30,6 +31,7 @@ export function CanvasItemView({
   widthPx,
   onTextHeight,
   animate = true,
+  unit,
 }: {
   item: CanvasItem;
   entry?: JournalEntry;
@@ -37,6 +39,8 @@ export function CanvasItemView({
   onTextHeight?: (id: string, h: number) => void;
   /** Whether a GIF may play; off, it shows its still. */
   animate?: boolean;
+  /** The unit of a number field item, shown after the value ("62 h"). */
+  unit?: string;
 }) {
   const { colors, radius, fontFamily } = useTheme();
   const pad = 0.02 * widthPx;
@@ -51,6 +55,18 @@ export function CanvasItemView({
   const reportHeight = (e: LayoutChangeEvent) => onTextHeight?.(item.id, e.nativeEvent.layout.height / widthPx);
   const fontSize = (item.font ?? FONT.note) * widthPx;
 
+  const corner = item.style.corner ? (
+    <View
+      testID={`corner-${item.id}`}
+      pointerEvents="none"
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
+      style={{ position: "absolute", top: 0, right: 0, width: 0.06 * widthPx, height: 0.06 * widthPx, alignItems: "center", justifyContent: "center" }}
+    >
+      <Text style={{ fontSize: 0.05 * widthPx }}>{item.style.corner}</Text>
+    </View>
+  ) : null;
+
   const slip = (text: string, tint: string | undefined, hand: boolean) => (
     <View
       testID={`canvas-item-${item.id}`}
@@ -63,6 +79,7 @@ export function CanvasItemView({
       }}
     >
       <Text style={{ color: colors.text, fontSize, fontFamily: hand ? fontFamily.hand : undefined }}>{text}</Text>
+      {corner}
     </View>
   );
 
@@ -79,12 +96,13 @@ export function CanvasItemView({
           </View>
         );
       }
-      const text = fieldText(entry, item.source);
+      const text = fieldText(entry, item.source, unit);
       if (text === null) return null;
       if (role === "title") {
         return (
           <View testID={`canvas-item-${item.id}`} onLayout={reportHeight} style={box}>
             <Text style={{ color: colors.canvas.ink, fontSize, fontWeight: "700" }}>{text}</Text>
+            {corner}
           </View>
         );
       }
@@ -122,6 +140,24 @@ export function CanvasItemView({
           style={{ ...fixed, padding: matPx, backgroundColor: matPx ? colors.canvas.mat : undefined, borderRadius: radius.sm }}
         >
           <MediaImage id={item.source} size={size} style={{ width: "100%", height: "100%", aspectRatio: undefined }} />
+          {item.kind === "photo" && item.style.tape ? (
+            <View
+              testID={`photo-tape-${item.id}`}
+              pointerEvents="none"
+              importantForAccessibility="no-hide-descendants"
+              accessibilityElementsHidden
+              style={{
+                position: "absolute",
+                left: (item.w * widthPx * 0.6) / 2,
+                top: -(0.065 * widthPx) / 2,
+                width: 0.4 * item.w * widthPx,
+                height: 0.065 * widthPx,
+                transform: [{ rotate: "-6deg" }],
+              }}
+            >
+              <TapeStrip color={item.style.tape} wPx={0.4 * item.w * widthPx} hPx={0.065 * widthPx} />
+            </View>
+          ) : null}
         </View>
       );
     }
