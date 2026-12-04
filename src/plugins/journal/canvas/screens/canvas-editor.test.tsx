@@ -113,6 +113,9 @@ function drawOrder(): string[] {
   return ids;
 }
 
+// Structural tests read Gesture Handler 3's Jest internals: a detector's host view carries `handlerTags`,
+// and the handler from `getByGestureTestId` has `handlerTag`, `config` (`maxDist`) and `gestureRelations`
+// (`simultaneousHandlers`, `waitFor`). After a Gesture Handler upgrade, check these names first.
 describe("CanvasEditor", () => {
   it("shows the calm empty-page copy on a blank day", async () => {
     const { show } = await setup();
