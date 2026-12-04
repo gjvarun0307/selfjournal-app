@@ -321,6 +321,72 @@ describe("CanvasEditor", () => {
     expect(scrolls()).toBe(true);
   });
 
+  describe("a pinch whose end never arrives", () => {
+    // On a device a gesture disabled mid-pinch (by a lock or a day change) may never report its end. The
+    // page must not stay locked, and later pinches must still be saved.
+    const strand = async (noteId: string) => {
+      await tap(noteId);
+      const pinch = createGestureController("canvas-pinch");
+      const rotate = createGestureController("canvas-rotate");
+      await act(async () => {
+        pinch.begin();
+        rotate.begin();
+        pinch.activate({ scale: 1.5 });
+        rotate.activate({ rotation: 0.2 });
+      });
+    };
+    const pinchOnly = async (scale: number) => {
+      const pinch = createGestureController("canvas-pinch");
+      await act(async () => {
+        pinch.begin();
+        pinch.activate({ scale });
+        pinch.end({ scale });
+      });
+    };
+    const scrolls = () => screen.getByTestId("canvas-scroll").props.scrollEnabled !== false;
+
+    it("is forgotten when the app locks", async () => {
+      const { canvas, show, tree, item } = await setup();
+      const note = await canvas.addText(DAY, "Stranded", { x: 0.5, y: 0.3 });
+      await show();
+      await strand(note.id);
+      expect(scrolls()).toBe(false);
+      mockLocked = true;
+      await screen.rerender(tree());
+      mockLocked = false;
+      await screen.rerender(tree());
+      await tap(note.id);
+      expect(scrolls()).toBe(true);
+      await pinchOnly(2);
+      expect((await item(note.id))!.w).toBeCloseTo(note.w * 2, 6);
+      expect(scrolls()).toBe(true);
+    });
+
+    it("is forgotten when the day changes", async () => {
+      const { canvas, show, tree, item } = await setup();
+      const note = await canvas.addText(DAY, "Stranded", { x: 0.5, y: 0.3 });
+      await show();
+      await strand(note.id);
+      await screen.rerender(tree(OTHER_DAY));
+      await screen.findByTestId("canvas-page");
+      await screen.rerender(tree(DAY));
+      await screen.findByLabelText("Note: Stranded");
+      await tap(note.id);
+      expect(scrolls()).toBe(true);
+      await pinchOnly(2);
+      expect((await item(note.id))!.w).toBeCloseTo(note.w * 2, 6);
+    });
+
+    it("never leaves the page locked once nothing is selected", async () => {
+      const { canvas, show } = await setup();
+      const note = await canvas.addText(DAY, "Stranded", { x: 0.5, y: 0.3 });
+      await show();
+      await strand(note.id);
+      await gesture("canvas-tap-paper");
+      expect(scrolls()).toBe(true);
+    });
+  });
+
   it("drags a selected frame with the items inside it, and resizes it from the knob", async () => {
     const { journal, canvas, show } = await setup();
     const entry = await journal.create({ day: DAY, typeId: "journal.day", fields: { text: "Calm morning" }, photoIds: [] });

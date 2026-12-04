@@ -42,6 +42,9 @@ const NUDGE = 0.02;
 const GROW = 1.1;
 const TURN = 15;
 
+/** The two-finger gesture in progress: which of pinch and twist are on, and their final values. */
+const newTwist = (round: number) => ({ round, pinch: false, rotate: false, scale: 1, radians: 0 });
+
 const transformOf = (i: CanvasItem): Transform => ({ x: i.x, y: i.y, w: i.w, h: i.h, rotation: i.rotation, font: i.font });
 
 /**
@@ -64,6 +67,9 @@ export function CanvasEditor({ day }: { day: DayKey }) {
   const [adding, setAdding] = useState(false);
   const [note, setNote] = useState<NoteDraft>(null);
   const [photoNote, setPhotoNote] = useState<string | null>(null);
+  // Two fingers are pinching or twisting; `twistRound` counts locks and day changes (see `twist` below).
+  const [twisting, setTwisting] = useState(false);
+  const [twistRound, setTwistRound] = useState(0);
 
   // Nothing in an open sheet is saved when the app locks.
   if (useChanged(locked) && locked) {
@@ -72,11 +78,15 @@ export function CanvasEditor({ day }: { day: DayKey }) {
     setAdding(false);
     setNote(null);
     setPhotoNote(null);
+    setTwisting(false);
+    setTwistRound((r) => r + 1);
   }
   if (useChanged(day)) {
     setPicked(null);
     setConfirming(false);
     setPhotoNote(null);
+    setTwisting(false);
+    setTwistRound((r) => r + 1);
   }
 
   const dx = useSharedValue(0);
@@ -173,22 +183,28 @@ export function CanvasEditor({ day }: { day: DayKey }) {
       scheduleOnRN(endResize, e.translationX, e.translationY, e.canceled);
     },
   });
-  // Pinch and twist run together; the change is written once, when the last of the two ends. The count
-  // lives on the JS thread: each gesture reports its start and end there once, never per frame. While
-  // they run the page holds still: the scroll runs alongside them and would otherwise follow one finger.
-  const twist = useRef({ active: 0, scale: 1, radians: 0 });
-  const [twisting, setTwisting] = useState(false);
-  const startTwist = () => {
-    twist.current.active++;
+  // Pinch and twist run together; the change is written once, when the last of the two ends. Each
+  // gesture sets its own flag on the JS thread when it starts and clears it when it ends, never per frame;
+  // a flag set twice or cleared twice stays right. While either is on the page holds still: the scroll runs
+  // alongside them and would otherwise follow one finger. A lock or a day change starts a new round, so a
+  // flag whose end never came (a gesture disabled mid-pinch) is dropped.
+  const twist = useRef(newTwist(twistRound));
+  const current = () => {
+    if (twist.current.round !== twistRound) twist.current = newTwist(twistRound);
+    return twist.current;
+  };
+  const startTwist = (part: "pinch" | "rotate") => {
+    current()[part] = true;
     setTwisting(true);
   };
-  const endTwistPart = (part: "scale" | "radians", value: number, canceled: boolean) => {
-    const t = twist.current;
-    if (part === "scale") t.scale = canceled ? 1 : value;
+  const endTwistPart = (part: "pinch" | "rotate", value: number, canceled: boolean) => {
+    const t = current();
+    if (!t[part]) return;
+    t[part] = false;
+    if (part === "pinch") t.scale = canceled ? 1 : value;
     else t.radians = canceled ? 0 : value;
-    t.active = Math.max(0, t.active - 1);
-    if (t.active > 0) return;
-    twist.current = { active: 0, scale: 1, radians: 0 };
+    if (t.pinch || t.rotate) return;
+    twist.current = newTwist(twistRound);
     setTwisting(false);
     endTwist(t.scale, t.radians);
   };
@@ -197,7 +213,7 @@ export function CanvasEditor({ day }: { day: DayKey }) {
     enabled: selection?.kind === "item",
     onActivate: () => {
       "worklet";
-      scheduleOnRN(startTwist);
+      scheduleOnRN(startTwist, "pinch");
     },
     onUpdate: (e) => {
       "worklet";
@@ -205,7 +221,7 @@ export function CanvasEditor({ day }: { day: DayKey }) {
     },
     onDeactivate: (e) => {
       "worklet";
-      scheduleOnRN(endTwistPart, "scale", e.scale, e.canceled);
+      scheduleOnRN(endTwistPart, "pinch", e.scale, e.canceled);
     },
   });
   const rotate = useRotationGesture({
@@ -213,7 +229,7 @@ export function CanvasEditor({ day }: { day: DayKey }) {
     enabled: selection?.kind === "item",
     onActivate: () => {
       "worklet";
-      scheduleOnRN(startTwist);
+      scheduleOnRN(startTwist, "rotate");
     },
     onUpdate: (e) => {
       "worklet";
@@ -221,7 +237,7 @@ export function CanvasEditor({ day }: { day: DayKey }) {
     },
     onDeactivate: (e) => {
       "worklet";
-      scheduleOnRN(endTwistPart, "radians", e.rotation, e.canceled);
+      scheduleOnRN(endTwistPart, "rotate", e.rotation, e.canceled);
     },
   });
   const twoFingers = useSimultaneousGestures(pinch, rotate);
@@ -309,7 +325,7 @@ export function CanvasEditor({ day }: { day: DayKey }) {
           requireToFail={[pan, resize]}
           // A second finger that lands a moment after the first would otherwise lose the pinch to the scroll.
           simultaneousWith={[pinch, rotate]}
-          scrollEnabled={!twisting}
+          scrollEnabled={!(twisting && selection?.kind === "item")}
           scrollEventThrottle={16}
           onScroll={(e) => {
             scrollY.current = e.nativeEvent.contentOffset.y;
