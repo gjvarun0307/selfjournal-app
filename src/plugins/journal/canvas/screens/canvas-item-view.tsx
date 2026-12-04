@@ -4,7 +4,7 @@ import { MediaImage } from "@/core/media/media-image";
 import { useTheme } from "@/theme/use-theme";
 import type { JournalEntry } from "../../journal-service";
 import { LinkChips } from "../../screens/link-chip";
-import { Rating } from "../../screens/rating";
+import { Rating, starSizeToFit } from "../../screens/rating";
 import { FONT } from "../text-size";
 import type { CanvasItem } from "../types";
 
@@ -19,8 +19,9 @@ function fieldText(entry: JournalEntry | undefined, source: string | null): stri
 const THUMB_MAX_PX = 640;
 
 /**
- * One canvas item, positioned on a page `widthPx` wide. Text kinds have automatic height and report it
- * (in page units) through `onTextHeight`.
+ * One canvas item, positioned on a page `widthPx` wide. Everything in it is sized from page units
+ * (`item.font × widthPx`), so a pinch scales it and the page looks the same on another phone. Text kinds
+ * and links have automatic height and report it (in page units) through `onTextHeight`.
  */
 export function CanvasItemView({
   item,
@@ -67,9 +68,10 @@ export function CanvasItemView({
       if (role === "rating") {
         const raw = entry && item.source ? entry.fields[item.source] : undefined;
         if (typeof raw !== "number") return null;
+        const star = Math.min((item.font ?? FONT.rating) * widthPx, starSizeToFit(item.w * widthPx));
         return (
           <View testID={`canvas-item-${item.id}`} style={fixed}>
-            <Rating value={raw} />
+            <Rating value={raw} size={star} />
           </View>
         );
       }
@@ -121,8 +123,8 @@ export function CanvasItemView({
     case "links":
       if (!entry || entry.links.length === 0) return null;
       return (
-        <View testID={`canvas-item-${item.id}`} style={fixed}>
-          <LinkChips links={entry.links} />
+        <View testID={`canvas-item-${item.id}`} onLayout={reportHeight} style={box}>
+          <LinkChips links={entry.links} fontSize={(item.font ?? FONT.links) * widthPx} />
         </View>
       );
   }
