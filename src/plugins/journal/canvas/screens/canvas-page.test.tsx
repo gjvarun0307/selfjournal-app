@@ -271,15 +271,19 @@ describe("CanvasPage", () => {
     const { day, show } = await gameDay();
     const photo = { ...day.items.find((i) => i.kind === "photo")!, w: 0.4 };
     const d = { ...day, items: [photo] };
-    jest.spyOn(PixelRatio, "get").mockReturnValue(4); // 0.4 * 400 * 4 = 640
-    mockSizes.length = 0;
-    let view = await show(d);
-    expect(new Set(mockSizes)).toEqual(new Set(["thumb"]));
-    await view.unmount();
-    jest.spyOn(PixelRatio, "get").mockReturnValue(4.1); // 656
-    mockSizes.length = 0;
-    view = await show(d);
-    expect(new Set(mockSizes)).toEqual(new Set(["full"]));
-    jest.restoreAllMocks();
+    const ratio = jest.spyOn(PixelRatio, "get");
+    try {
+      ratio.mockReturnValue(4); // 0.4 * 400 * 4 = 640
+      mockSizes.length = 0;
+      const view = await show(d);
+      expect(new Set(mockSizes)).toEqual(new Set(["thumb"]));
+      await view.unmount();
+      ratio.mockReturnValue(4.1); // 656
+      mockSizes.length = 0;
+      await show(d);
+      expect(new Set(mockSizes)).toEqual(new Set(["full"]));
+    } finally {
+      ratio.mockRestore();
+    }
   });
 });
