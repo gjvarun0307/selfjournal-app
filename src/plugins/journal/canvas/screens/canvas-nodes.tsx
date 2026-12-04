@@ -51,7 +51,7 @@ export function itemLabel(item: CanvasItem, entry: JournalEntry | undefined, typ
       return item.style.tier ? `Sticker, ${label} (${item.style.tier})` : `Sticker, ${label}`;
     }
     case "tape":
-      return "Washi tape";
+      return item.style.tape ? `Washi tape, ${item.style.tape}` : "Washi tape";
     case "doodle":
       return "Doodle";
     case "gif":

@@ -30,7 +30,7 @@ export function AddButton({ onPress }: { onPress: () => void }) {
   );
 }
 
-/** The + sheet: an entry, a text note, a photo or a sticker. Each choice closes the sheet first (the caller's handlers do). */
+/** The + sheet: an entry, a text note, a photo, a sticker or washi tape. Each choice closes the sheet first (the caller's handlers do). */
 export function AddSheet({
   visible,
   onClose,
@@ -38,6 +38,7 @@ export function AddSheet({
   onNote,
   onPhoto,
   onSticker,
+  onTape,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -45,6 +46,7 @@ export function AddSheet({
   onNote: () => void;
   onPhoto: () => void;
   onSticker: () => void;
+  onTape: () => void;
 }) {
   return (
     <Sheet visible={visible} onClose={onClose}>
@@ -52,6 +54,7 @@ export function AddSheet({
       <AddRow icon="create-outline" label="Text note" onPress={onNote} />
       <AddRow icon="image-outline" label="Photo" onPress={onPhoto} />
       <AddRow icon="happy-outline" label="Sticker" onPress={onSticker} />
+      <AddRow icon="bandage-outline" label="Washi tape" onPress={onTape} />
     </Sheet>
   );
 }

@@ -4,6 +4,7 @@ import type { DayKey } from "@/core/days/days";
 import type { Db } from "@/core/db/types";
 import type { EntryTypeDefinition } from "@/core/entry-types/types";
 import type { PluginContext } from "@/core/plugins/types";
+import { TAPE_COLORS, type TapeColor } from "@/theme/tokens";
 import { getJournalService } from "../journal-service";
 import { clampFrame, clampItem, contentBottom, fullyInside, pageHeight } from "./geometry";
 import { planReconcile, type ReconcilePlan } from "./reconcile";
@@ -39,6 +40,8 @@ export interface CanvasService {
   reportHeight(id: string, h: number): Promise<void>;
   /** A sticker centred on `at`, on top. Tilts in -8..8 degrees while variation is on. */
   addSticker(day: DayKey, s: StickerChoice, at: { x: number; y: number }): Promise<CanvasItem>;
+  /** A washi tape strip centred on `at`, on top. Tilts in -12..12 degrees while variation is on. */
+  addTape(day: DayKey, color: TapeColor, at: { x: number; y: number }): Promise<CanvasItem>;
   /** Whether layouts vary a little (default on). */
   variation(): Promise<boolean>;
   setVariation(on: boolean): Promise<void>;
@@ -65,6 +68,9 @@ const VIEW_KEY = "view";
 const VARIATION_KEY = "variation";
 const STICKER_SIZE = 0.18;
 const STICKER_TILT = 8;
+const TAPE_W = 0.36;
+const TAPE_H = 0.065;
+const TAPE_TILT = 12;
 /** Window height / width when the caller doesn't say. */
 const DEFAULT_VIEWPORT_UNITS = 2;
 /** D6: a reported height is stored only when it differs by more than this. */
@@ -433,6 +439,21 @@ export function createCanvasService(
           body: emoji,
           style,
           ...centred(at, STICKER_SIZE, STICKER_SIZE, null),
+          rotation,
+        });
+      });
+    },
+    addTape(day, color, at) {
+      return serial(async () => {
+        if (!TAPE_COLORS.includes(color)) throw new CanvasInvalidError(`Unknown tape colour "${color}".`);
+        const on = (await ctx.settings.get(VARIATION_KEY)) !== "off";
+        const rotation = on ? (random() * 2 - 1) * TAPE_TILT : 0;
+        return insertDayItem(day, {
+          kind: "tape",
+          source: null,
+          body: null,
+          style: { tape: color },
+          ...centred(at, TAPE_W, TAPE_H, null),
           rotation,
         });
       });
