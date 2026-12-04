@@ -874,6 +874,24 @@ describe("CanvasEditor", () => {
         expect(items[0].y + items[0].h / 2).toBeCloseTo(0.8, 6);
       });
 
+      it("a scroll the page makes while draw mode starts moves the drawing with it", async () => {
+        // On the device: at a bottom-clamped scroll, the selection bar going away let the page grow, and
+        // the scroll view clamped its offset back; the doodle landed that far below where it was drawn.
+        const { canvas, show } = await setup();
+        await show();
+        const scroll = screen.getByTestId("canvas-scroll");
+        await fireEvent(scroll, "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 600 } } });
+        await fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { x: 0, y: 200 } } });
+        await startDrawing();
+        await fireEvent.scroll(screen.getByTestId("canvas-scroll", HIDDEN), { nativeEvent: { contentOffset: { x: 0, y: 120 } } });
+        await draw([40, 80], [80, 120], [120, 160]);
+        await press("Done");
+        await waitFor(() => expect(screen.getByLabelText("Doodle").props.accessibilityState).toMatchObject({ selected: true }));
+        const { items } = await canvas.load(DAY);
+        // Drawn from y 80 to 160 px on the layer, 120 px scrolled: (120 + 120) / 400.
+        expect(items[0].y + items[0].h / 2).toBeCloseTo(0.6, 6);
+      });
+
       it("Done with no strokes adds nothing and leaves draw mode", async () => {
         const { canvas, show } = await setup();
         await show();

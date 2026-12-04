@@ -418,7 +418,11 @@ export function CanvasEditor({ day }: { day: DayKey }) {
           scrollEnabled={drawing === null && !(twisting && selection?.kind === "item")}
           scrollEventThrottle={16}
           onScroll={(e) => {
-            scrollY.current = e.nativeEvent.contentOffset.y;
+            const y = e.nativeEvent.contentOffset.y;
+            scrollY.current = y;
+            // The page can't scroll in draw mode, but it can settle as it starts: at a bottom-clamped
+            // scroll the selection bar going away lets the page grow and the offset clamps back.
+            if (drawing && drawing.top !== y / width) setDrawing({ top: y / width });
           }}
           onLayout={(e) => {
             viewportPx.current = e.nativeEvent.layout.height;
