@@ -124,7 +124,7 @@ export function arrange(templateId: string, input: ArrangeInput): { height: numb
     } else {
       font = wideNote ? FONT.dayNote : FONT.note;
       style = tint ? { role: "note", tint } : { role: "note" };
-      h = estimateTextHeight(f.text, w, font, true);
+      h = estimateTextHeight(f.text, w, font, true, "hand");
       rotation = SLIP_TILTS[noteCount++ % SLIP_TILTS.length];
     }
     const m = measured[itemKey("field", f.key)];

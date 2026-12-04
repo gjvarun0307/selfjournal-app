@@ -375,9 +375,9 @@ describe("CanvasService", () => {
       expect(await services.db.all("SELECT id FROM journal_canvas_items WHERE entry_id IS NULL")).toEqual([]);
 
       const added = await canvas.addText(DAY, "  A thought  ", { x: 0.5, y: 1 });
-      const h = estimateTextHeight("A thought", 0.5, FONT.dayNote, true);
+      const h = estimateTextHeight("A thought", 0.5, FONT.dayNote, true, "hand");
       expect(added).toMatchObject({
-        day: DAY, entryId: null, kind: "text", source: null, body: "A thought", style: { role: "note", tint: "sand" },
+        day: DAY, entryId: null, kind: "text", source: null, body: "A thought", style: { role: "note", tint: "sand", hand: true },
         w: 0.5, h, rotation: 0, font: FONT.dayNote, hidden: false, touched: false,
       });
       expect(added.x).toBeCloseTo(0.25, 9);
@@ -390,6 +390,19 @@ describe("CanvasService", () => {
       await expect(canvas.editText(added.id, " ")).rejects.toThrow(CanvasInvalidError);
       await expect(canvas.editText(note.id, "Linked")).rejects.toThrow(CanvasInvalidError);
       expect(byId((await canvas.load(DAY)).items, added.id).body).toBe("Another thought");
+    });
+
+    it("addText(…, false) is plain, and editText switches hand", async () => {
+      const { canvas } = await withNote();
+      const plain = await canvas.addText(DAY, "Plain words", { x: 0.5, y: 1 }, false);
+      expect(plain.style.hand).toBe(false);
+      expect(plain.h).toBeCloseTo(estimateTextHeight("Plain words", 0.5, FONT.dayNote, true, "app"), 9);
+      await canvas.editText(plain.id, "Plain words", true);
+      expect(byId((await canvas.load(DAY)).items, plain.id).style).toMatchObject({ role: "note", tint: "sand", hand: true });
+      await canvas.editText(plain.id, "Other words");
+      expect(byId((await canvas.load(DAY)).items, plain.id).style.hand).toBe(true);
+      await canvas.editText(plain.id, "Other words", false);
+      expect(byId((await canvas.load(DAY)).items, plain.id).style.hand).toBe(false);
     });
 
     it("addPhoto commits its media; removeDayItem deletes the row and the media; neither touches linked items", async () => {

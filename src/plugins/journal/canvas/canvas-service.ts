@@ -31,8 +31,8 @@ export interface CanvasService {
   hide(id: string): Promise<void>;
   showHidden(entryId: string): Promise<void>;
   /** A day text note centred on `at`, on top. The text is trimmed and must not be blank. */
-  addText(day: DayKey, body: string, at: { x: number; y: number }): Promise<CanvasItem>;
-  editText(id: string, body: string): Promise<void>;
+  addText(day: DayKey, body: string, at: { x: number; y: number }, hand?: boolean): Promise<CanvasItem>;
+  editText(id: string, body: string, hand?: boolean): Promise<void>;
   /** A day photo centred on `at`, on top; commits the (pending) media in the same transaction. */
   addPhoto(day: DayKey, mediaId: string, at: { x: number; y: number }): Promise<CanvasItem>;
   /** A day GIF centred on `at`, on top; commits the (pending) media in the same transaction. */
@@ -396,24 +396,30 @@ export function createCanvasService(
         notify();
       });
     },
-    addText(day, body, at) {
+    addText(day, body, at, hand = true) {
       return serial(async () => {
         const text = trimmed(body);
-        const h = estimateTextHeight(text, TEXT_W, FONT.dayNote, true);
+        const h = estimateTextHeight(text, TEXT_W, FONT.dayNote, true, hand ? "hand" : "app");
         return insertDayItem(day, {
           kind: "text",
           source: null,
           body: text,
-          style: { role: "note", tint: "sand" },
+          style: { role: "note", tint: "sand", hand },
           ...centred(at, TEXT_W, h, FONT.dayNote),
         });
       });
     },
-    editText(id, body) {
+    editText(id, body, hand) {
       return serial(async () => {
         const item = await dayItem(id);
         if (item.kind !== "text") throw new CanvasInvalidError("Only a text note has text to edit.");
-        await ctx.db.run("UPDATE journal_canvas_items SET body = ?, updated_at = ? WHERE id = ?", [trimmed(body), now(), id]);
+        const text = trimmed(body);
+        if (hand === undefined) {
+          await ctx.db.run("UPDATE journal_canvas_items SET body = ?, updated_at = ? WHERE id = ?", [text, now(), id]);
+        } else {
+          const style = JSON.stringify({ ...item.style, hand });
+          await ctx.db.run("UPDATE journal_canvas_items SET body = ?, style = ?, updated_at = ? WHERE id = ?", [text, style, now(), id]);
+        }
         notify();
       });
     },

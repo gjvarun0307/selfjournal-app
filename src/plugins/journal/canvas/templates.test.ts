@@ -2,7 +2,7 @@ import type { EntryTypeDefinition } from "@/core/entry-types/types";
 import type { JournalEntry } from "../journal-service";
 import { rotatedBounds } from "./geometry";
 import { arrange, linkedSources, type Placed } from "./templates";
-import { itemKey } from "./text-size";
+import { estimateTextHeight, itemKey } from "./text-size";
 
 const types: Record<string, EntryTypeDefinition> = {
   game: {
@@ -188,6 +188,16 @@ describe("arrange details", () => {
   it("styles notes with the type's tint", () => {
     const note = arrange("game", input("game")).items.find((p) => p.source === "remember")!;
     expect(note.style).toEqual({ role: "note", tint: "lilac" });
+  });
+
+  it("note slips are estimated in the hand face", () => {
+    const probe = arrange("game", input("game")).items.find((p) => p.source === "remember")!;
+    // exactly as many characters as the hand face fits on one line: the app face would need two
+    const text = "x".repeat(Math.floor(probe.w / (probe.font! * 0.42)));
+    const entry = { ...entryFor("game"), fields: { ...FILLED.game, remember: text } };
+    const note = arrange("game", { ...input("game"), entry }).items.find((p) => p.source === "remember")!;
+    expect(note.h).toBeCloseTo(estimateTextHeight(text, note.w, note.font!, true, "hand"), 9);
+    expect(note.h).toBeLessThan(estimateTextHeight(text, note.w, note.font!, true, "app"));
   });
 
   it("falls back to raw fields when the type is unknown", () => {
