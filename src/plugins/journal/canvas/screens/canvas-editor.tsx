@@ -247,6 +247,8 @@ export function CanvasEditor({ day }: { day: DayKey }) {
   const carried = frame ? new Set(carriedBy(frame, loaded.items)) : new Set<string>();
   const typeName = (typeId: string) => host.entryType(typeId)?.name;
   const fieldLabel = (typeId: string, key: string) => host.entryType(typeId)?.fields.find((f) => f.key === key)?.label;
+  /** What TalkBack calls an item; null for one that shows nothing (an emptied field, links with none left). */
+  const labelOf = (i: CanvasItem) => itemLabel(i, i.entryId ? loaded.entries[i.entryId] : undefined, typeName, fieldLabel);
 
   const onAction = (target: CanvasItem, name: string) => {
     const t = transformOf(target);
@@ -349,7 +351,7 @@ export function CanvasEditor({ day }: { day: DayKey }) {
                         item={i}
                         node={node}
                         pagePx={width}
-                        label={itemLabel(i, i.entryId ? loaded.entries[i.entryId] : undefined, typeName, fieldLabel)}
+                        label={labelOf(i)}
                         mode={item?.id === i.id ? "selected" : carried.has(i.id) ? "carried" : "still"}
                         live={live}
                         pan={item?.id === i.id ? pan : undefined}
@@ -380,7 +382,7 @@ export function CanvasEditor({ day }: { day: DayKey }) {
                       resize={resize}
                       paperTap={paperTap}
                       onTapAt={(p) => {
-                        const hit = itemAt(loaded.items, p);
+                        const hit = itemAt(loaded.items.filter((i) => labelOf(i) !== null), p);
                         if (hit) select({ kind: "item", id: hit.id });
                       }}
                     />
