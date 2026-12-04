@@ -721,6 +721,34 @@ describe("CanvasEditor", () => {
       expect(screen.queryByLabelText("Text note")).toBeNull();
     });
 
+    it("+ → Sticker opens the tray; a pick adds at the visible centre and selects it", async () => {
+      const { canvas, show } = await setup();
+      await show();
+      await press("Add to the page");
+      await press("Sticker");
+      expect(screen.queryByLabelText("Text note")).toBeNull();
+      await press("Sticker, Blossom");
+      await waitFor(() =>
+        expect(screen.getByLabelText("Sticker, Blossom").props.accessibilityState).toMatchObject({ selected: true }),
+      );
+      const { items } = await canvas.load(DAY);
+      expect(items).toHaveLength(1);
+      expect(items[0]).toMatchObject({ kind: "sticker", body: "🌸", entryId: null });
+      expect(items[0].x + items[0].w / 2).toBeCloseTo(0.5, 6);
+      expect(screen.queryByLabelText("Achievements")).toBeNull();
+    });
+
+    it("lock closes the sticker tray", async () => {
+      const { show, tree } = await setup();
+      await show();
+      await press("Add to the page");
+      await press("Sticker");
+      expect(screen.getByLabelText("Achievements")).toBeTruthy();
+      mockLocked = true;
+      await screen.rerender(tree());
+      expect(screen.queryByLabelText("Achievements")).toBeNull();
+    });
+
     it("lock closes the note sheet and clears selection", async () => {
       const { canvas, show, tree } = await setup();
       const note = await canvas.addText(DAY, "Private", { x: 0.5, y: 0.3 });
