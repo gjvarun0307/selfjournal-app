@@ -9,7 +9,8 @@ import { ALL_PLUGINS } from "@/plugins";
 import { tokens } from "@/theme/tokens";
 import { getJournalService } from "../../journal-service";
 import { createCanvasService } from "../canvas-service";
-import type { CanvasDay } from "../types";
+import { applyPinch } from "../geometry";
+import type { CanvasDay, CanvasItem } from "../types";
 import { CanvasPage } from "./canvas-page";
 
 const mockSizes: string[] = [];
@@ -66,6 +67,46 @@ async function gameDay() {
 
 function flat(id: string) {
   return StyleSheet.flatten(screen.getByTestId(id).props.style);
+}
+
+const pinched = (i: CanvasItem, k: number): CanvasItem => ({ ...i, ...applyPinch(i, k) });
+
+/** The stars' icon size and the gap between them, in px. */
+function stars() {
+  type Node = { type: string; props: { style?: unknown }; children: (Node | string)[] };
+  const row = screen.getByLabelText(/of 5 stars/) as unknown as Node;
+  const icons: Node[] = [];
+  const walk = (n: Node | string) => {
+    if (typeof n === "string") return;
+    if (n.type === "Text") icons.push(n);
+    n.children.forEach(walk);
+  };
+  walk(row);
+  const sizes = new Set(icons.map((n) => StyleSheet.flatten(n.props.style as never).fontSize as number));
+  expect(sizes.size).toBe(1);
+  return { size: [...sizes][0], gap: StyleSheet.flatten(row.props.style as never).gap as number, count: icons.length };
+}
+
+/** The font size of each link chip's text, in px. */
+function chipFonts() {
+  return screen.getAllByText(/Piano|Walk/).map((n) => StyleSheet.flatten(n.props.style).fontSize as number);
+}
+
+async function linksDay() {
+  const t = await setup();
+  const entry = await t.journal.create({
+    day: today(),
+    typeId: "journal.day",
+    fields: { text: "A walk, then piano" },
+    photoIds: [],
+    links: [
+      { pluginId: "habits", refId: "h1", label: "Walk", emoji: "🚶" },
+      { pluginId: "habits", refId: "h2", label: "Piano", emoji: "🎹" },
+    ],
+  });
+  const day = await t.canvas.load(today());
+  const links = day.items.find((i) => i.kind === "links")!;
+  return { ...t, entry, day, links };
 }
 
 describe("CanvasPage", () => {
@@ -152,6 +193,58 @@ describe("CanvasPage", () => {
       fireEvent(node, "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 100, height: 80 } } });
     });
     expect(onTextHeight).toHaveBeenCalledWith(item.id, 80 / 400);
+  });
+
+  it("sizes a rating's stars from the item's font and the page width, so a pinch ×2 doubles them", async () => {
+    const { day, show } = await gameDay();
+    const rating = day.items.find((i) => i.kind === "field" && i.style.role === "rating")!;
+    let view = await show({ ...day, items: [rating] });
+    const before = stars();
+    expect(before.count).toBe(5);
+    expect(before.size).toBeCloseTo(rating.font! * 400, 6);
+    await view.unmount();
+    view = await show({ ...day, items: [pinched(rating, 2)] });
+    const after = stars();
+    expect(after.size).toBeCloseTo(before.size * 2, 6);
+    expect(after.gap).toBeCloseTo(before.gap * 2, 6);
+    await view.unmount();
+    // The same item on a page twice as wide looks the same: everything doubles.
+    await show({ ...day, items: [rating] }, { widthPx: 800 });
+    expect(stars().size).toBeCloseTo(before.size * 2, 6);
+  });
+
+  it("fits a rating's row of stars inside a narrow item", async () => {
+    const { day, show } = await gameDay();
+    const rating = { ...day.items.find((i) => i.kind === "field" && i.style.role === "rating")!, w: 0.15 };
+    await show({ ...day, items: [rating] });
+    const { size, gap } = stars();
+    expect(size).toBeLessThan(rating.font! * 400);
+    expect(5 * size + 4 * gap).toBeLessThanOrEqual(0.15 * 400 + 1e-6);
+  });
+
+  it("sizes link chips from the item's font and the page width, so a pinch ×2 doubles them", async () => {
+    const { day, links: full, show } = await linksDay();
+    // Narrow enough that twice as wide stays within the clamp.
+    const links = { ...full, w: 0.4 };
+    let view = await show({ ...day, items: [links] });
+    const before = chipFonts();
+    expect(before).toHaveLength(2);
+    for (const f of before) expect(f).toBeCloseTo(links.font! * 400, 6);
+    await view.unmount();
+    view = await show({ ...day, items: [pinched(links, 2)] });
+    for (const f of chipFonts()) expect(f).toBeCloseTo(before[0] * 2, 6);
+  });
+
+  it("lets a links item grow to its chips and reports its height in page units (D6)", async () => {
+    const { day, links, show } = await linksDay();
+    const onTextHeight = jest.fn();
+    await show({ ...day, items: [links] }, { onTextHeight });
+    const node = screen.getByTestId(`canvas-item-${links.id}`);
+    expect(flat(`canvas-item-${links.id}`).height).toBeUndefined();
+    await act(async () => {
+      fireEvent(node, "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 60 } } });
+    });
+    expect(onTextHeight).toHaveBeenCalledWith(links.id, 60 / 400);
   });
 
   it("uses only token colours", async () => {
