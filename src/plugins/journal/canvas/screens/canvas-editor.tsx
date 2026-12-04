@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Text, useWindowDimensions, View } from "react-native";
 import {
   GestureDetector,
@@ -75,6 +75,7 @@ export function CanvasEditor({ day }: { day: DayKey }) {
   const [picked, setPicked] = useState<Selection>(null);
   const [confirming, setConfirming] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [variation, setVariation] = useState(true);
   const [note, setNote] = useState<NoteDraft>(null);
   const [stickers, setStickers] = useState(false);
   const [tapes, setTapes] = useState(false);
@@ -134,6 +135,17 @@ export function CanvasEditor({ day }: { day: DayKey }) {
   useLayoutEffect(() => {
     if (pending.current === 0) resetLive({ dx, dy, scale, rot, rw, rh });
   }, [loaded, dx, dy, scale, rot, rw, rh]);
+  useEffect(() => {
+    let live = true;
+    canvas
+      .variation()
+      .then((on) => live && setVariation(on))
+      .catch((e) => console.warn("[Journal] could not read the layout setting", e));
+    return () => {
+      live = false;
+    };
+  }, [canvas]);
+
   const run = (work: Promise<void>) => {
     pending.current++;
     work.then(
@@ -538,6 +550,11 @@ export function CanvasEditor({ day }: { day: DayKey }) {
           setTapes(true);
         }}
         onDoodle={startDrawing}
+        variation={variation}
+        onVariation={(on) => {
+          setVariation(on);
+          run(canvas.setVariation(on));
+        }}
       />
       <StickerTray visible={stickers} day={day} onPick={addSticker} onClose={() => setStickers(false)} />
       <TapePicker visible={tapes} onPick={addTape} onClose={() => setTapes(false)} />

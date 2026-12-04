@@ -1,9 +1,10 @@
+import { useId } from "react";
 import { Text, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import Svg, { Defs, Path, Pattern, Rect as SvgRect } from "react-native-svg";
 
 import { MediaImage } from "@/core/media/media-image";
-import { penColor } from "@/theme/tokens";
+import { penColor, type TapeColor } from "@/theme/tokens";
 import { useTheme } from "@/theme/use-theme";
 import { parseDoodle, strokePath } from "../doodle";
 import { tapePath } from "../tape-path";
@@ -64,15 +65,29 @@ export function StickerView({ item, widthPx }: { item: CanvasItem; widthPx: numb
 const TAPE_OPACITY = 0.7;
 const STRIPE_OPACITY = 0.18;
 
-/** A washi strip from its row alone: torn short ends, the colour at 0.7 opacity and a faint diagonal stripe. */
-export function TapeView({ item, widthPx }: { item: CanvasItem; widthPx: number }) {
+/** The washi drawing: torn short ends, the colour at 0.7 opacity and a faint diagonal stripe. */
+export function TapeStrip({ color, wPx, hPx }: { color: TapeColor; wPx: number; hPx: number }) {
   const { colors } = useTheme();
-  const w = item.w * widthPx;
-  const h = item.h * widthPx;
-  const name = item.style.tape ?? "kraft";
-  const gap = Math.max(3, h / 4);
-  const d = tapePath(w, h);
-  const patternId = `tape-stripe-${item.id}`;
+  const gap = Math.max(3, hPx / 4);
+  const d = tapePath(wPx, hPx);
+  const patternId = `tape-stripe-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  return (
+    <View testID="tape-strip" pointerEvents="none" style={{ width: wPx, height: hPx }}>
+      <Svg width={wPx} height={hPx}>
+        <Defs>
+          <Pattern id={patternId} width={gap} height={gap} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <SvgRect width={gap / 2} height={gap} fill={colors.canvas.mat} />
+          </Pattern>
+        </Defs>
+        <Path d={d} fill={colors.canvas.tape[color]} opacity={TAPE_OPACITY} />
+        <Path d={d} fill={`url(#${patternId})`} opacity={STRIPE_OPACITY} />
+      </Svg>
+    </View>
+  );
+}
+
+/** A washi strip from its row alone. */
+export function TapeView({ item, widthPx }: { item: CanvasItem; widthPx: number }) {
   return (
     <View
       testID={`canvas-item-${item.id}`}
@@ -81,20 +96,12 @@ export function TapeView({ item, widthPx }: { item: CanvasItem; widthPx: number 
         position: "absolute",
         left: item.x * widthPx,
         top: item.y * widthPx,
-        width: w,
-        height: h,
+        width: item.w * widthPx,
+        height: item.h * widthPx,
         transform: [{ rotate: `${item.rotation}deg` }],
       }}
     >
-      <Svg width={w} height={h}>
-        <Defs>
-          <Pattern id={patternId} width={gap} height={gap} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <SvgRect width={gap / 2} height={gap} fill={colors.canvas.mat} />
-          </Pattern>
-        </Defs>
-        <Path d={d} fill={colors.canvas.tape[name]} opacity={TAPE_OPACITY} />
-        <Path d={d} fill={`url(#${patternId})`} opacity={STRIPE_OPACITY} />
-      </Svg>
+      <TapeStrip color={item.style.tape ?? "kraft"} wPx={item.w * widthPx} hPx={item.h * widthPx} />
     </View>
   );
 }

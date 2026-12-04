@@ -9,14 +9,15 @@ import type { JournalEntry } from "../journal-service";
 import { useJournal } from "../use-journal";
 import { useCanvas } from "../canvas/use-canvas";
 import { InlineConfirm } from "@/core/ui/inline-confirm";
+import { numberText } from "../field-text";
 import { LinkChips } from "./link-chip";
 import { Rating } from "./rating";
 
 export const ENTRY_MISSING_COPY = "This entry isn't here any more.";
 export const DELETE_COPY = "Delete this entry? Its photos go too. This can't be undone.";
 
-function text(v: unknown): string | undefined {
-  if (typeof v === "number") return String(v);
+function text(v: unknown, unit?: string): string | undefined {
+  if (typeof v === "number") return numberText(v, unit);
   return typeof v === "string" && v.trim() ? v : undefined;
 }
 
@@ -104,8 +105,8 @@ export function EntryDetailScreen({ id }: { id: string }) {
     );
   }
 
-  const rows: { key: string; label?: string; kind: string; value: unknown }[] = type
-    ? type.fields.map((f) => ({ key: f.key, label: f.label, kind: f.kind, value: entry.fields[f.key] }))
+  const rows: { key: string; label?: string; kind: string; value: unknown; unit?: string }[] = type
+    ? type.fields.map((f) => ({ key: f.key, label: f.label, kind: f.kind, value: entry.fields[f.key], unit: f.unit }))
     : Object.entries(entry.fields).map(([key, value]) => ({ key, kind: "text", value }));
 
   return (
@@ -119,7 +120,7 @@ export function EntryDetailScreen({ id }: { id: string }) {
       {rows.map((r) => {
         const isRating = r.kind === "rating";
         const rating = Number(r.value);
-        const shown = isRating ? (rating > 0 ? rating : undefined) : text(r.value);
+        const shown = isRating ? (rating > 0 ? rating : undefined) : text(r.value, r.unit);
         if (shown === undefined) return null;
         return (
           <View key={r.key} style={{ gap: space.xs }}>

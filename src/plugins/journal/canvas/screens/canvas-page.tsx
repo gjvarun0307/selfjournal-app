@@ -132,6 +132,11 @@ export function CanvasPage({
               entry={i.entryId ? day.entries[i.entryId] : undefined}
               widthPx={pagePx}
               onTextHeight={onTextHeight}
+              unit={
+                i.kind === "field" && i.entryId && i.source
+                  ? host.entryType(day.entries[i.entryId]?.typeId ?? "")?.fields.find((f) => f.key === i.source)?.unit
+                  : undefined
+              }
               animate={!visible || overlaps(i, { x: 0, w: 1, y: visible.top, h: visible.bottom - visible.top })}
             />
           );
