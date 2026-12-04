@@ -228,6 +228,9 @@ export function createJournalService(
       await ctx.db.transaction(async (tx) => {
         await tx.run("DELETE FROM journal_entry_links WHERE entry_id = ?", [id]);
         await tx.run("DELETE FROM journal_entry_photos WHERE entry_id = ?", [id]);
+        // The entry's frame and linked canvas items go with it; day items stay where they are.
+        await tx.run("DELETE FROM journal_canvas_items WHERE entry_id = ?", [id]);
+        await tx.run("DELETE FROM journal_frames WHERE entry_id = ?", [id]);
         await tx.run("DELETE FROM journal_entries WHERE id = ?", [id]);
       });
       await afterCommit(old.photoIds);

@@ -1,6 +1,6 @@
 // Tests run in Europe/London (jest-global-setup.js), which has DST changes.
 
-import { addMonths, dayKey, dayLabel, daysBetween, shiftDay, weekStart, weekday } from "./days";
+import { addMonths, dayKey, isDayKey, dayLabel, daysBetween, shiftDay, weekStart, weekday } from "./days";
 
 describe("days", () => {
   it("shifts across the spring DST change", () => {
@@ -50,5 +50,16 @@ describe("week helpers", () => {
     expect(addMonths("2026-01-31", 1)).toBe("2026-02-28");
     expect(addMonths("2028-01-31", 1)).toBe("2028-02-29");
     expect(addMonths("2026-11-13", 12)).toBe("2027-11-13");
+  });
+});
+
+describe("isDayKey", () => {
+  it("accepts real days only", () => {
+    expect(isDayKey("2026-05-10")).toBe(true);
+    expect(isDayKey("2024-02-29")).toBe(true);
+    expect(isDayKey("2026-02-30")).toBe(false);
+    expect(isDayKey("2026-13-01")).toBe(false);
+    expect(isDayKey("2026-5-1")).toBe(false);
+    expect(isDayKey("yesterday")).toBe(false);
   });
 });

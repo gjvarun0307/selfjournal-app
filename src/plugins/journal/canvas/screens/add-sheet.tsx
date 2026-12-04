@@ -1,0 +1,78 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { Pressable, Text } from "react-native";
+
+import { Sheet } from "@/core/ui/sheet";
+import { useTheme } from "@/theme/use-theme";
+
+/** The round + button floating over the page. */
+export function AddButton({ onPress }: { onPress: () => void }) {
+  const { colors, space, radius } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Add to the page"
+      onPress={onPress}
+      style={({ pressed }) => ({
+        position: "absolute",
+        right: space.lg,
+        bottom: space.lg,
+        width: space.xxl + space.xl,
+        height: space.xxl + space.xl,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: radius.pill,
+        backgroundColor: colors.accent,
+        transform: [{ scale: pressed ? 0.95 : 1 }],
+      })}
+    >
+      <Ionicons name="add" size={space.xl + space.xs} color={colors.accentText} />
+    </Pressable>
+  );
+}
+
+/** The + sheet: an entry, a text note or a photo. Each choice closes the sheet first (the caller's handlers do). */
+export function AddSheet({
+  visible,
+  onClose,
+  onEntry,
+  onNote,
+  onPhoto,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  onEntry: () => void;
+  onNote: () => void;
+  onPhoto: () => void;
+}) {
+  return (
+    <Sheet visible={visible} onClose={onClose}>
+      <AddRow icon="document-text-outline" label="Entry" onPress={onEntry} />
+      <AddRow icon="create-outline" label="Text note" onPress={onNote} />
+      <AddRow icon="image-outline" label="Photo" onPress={onPhoto} />
+    </Sheet>
+  );
+}
+
+/** One choice in the + sheet. */
+function AddRow({ icon, label, onPress }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) {
+  const { colors, space, radius, font } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flexDirection: "row",
+        alignItems: "center",
+        gap: space.md,
+        minHeight: space.xxl + space.lg,
+        paddingHorizontal: space.md,
+        borderRadius: radius.md,
+        backgroundColor: pressed ? colors.border : undefined,
+      })}
+    >
+      <Ionicons name={icon} size={font.title} color={colors.textMuted} />
+      <Text style={{ color: colors.text, fontSize: font.body, fontWeight: "600" }}>{label}</Text>
+    </Pressable>
+  );
+}
