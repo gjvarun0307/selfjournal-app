@@ -245,4 +245,67 @@ describe("arrange details", () => {
     const entry = { ...entryFor("game"), fields: { game: "G", hours: 0, rating: 0, remember: "", legacy: "x" }, photoIds: [] };
     expect(linkedSources(entry, types.game)).toEqual([{ kind: "field", source: "game" }]);
   });
+
+  describe("variation", () => {
+    const withCorners: EntryTypeDefinition = { ...types.game, canvas: { corners: ["A", "B", "C"] } };
+    const ids = Array.from({ length: 12 }, (_, i) => `entry-${i}`);
+    const run = (id: string, o: { type?: EntryTypeDefinition; templateId?: string; variation?: boolean } = {}) =>
+      arrange(o.templateId ?? "game", {
+        ...input("game", { type: o.type ?? types.game, variation: o.variation ?? true }),
+        entry: { ...entryFor("game"), id },
+      });
+
+    it("variation off keeps the fixed cycles", () => {
+      const { items } = run("entry-1", { type: withCorners, variation: false });
+      expect(items.filter((p) => p.kind === "photo").map((p) => p.rotation)).toEqual([-3, 2, -2]);
+      expect(items.find((p) => p.source === "remember")!.rotation).toBe(-1.5);
+      expect(items.every((p) => p.style.tape === undefined && p.style.corner === undefined)).toBe(true);
+      expect(arrange("game", input("game", { type: withCorners }))).toEqual(
+        arrange("game", input("game", { type: withCorners, variation: false })),
+      );
+    });
+
+    it("variation on: tilts stay in range, the same entry repeats, two entries differ", () => {
+      for (const id of ids) {
+        for (const p of run(id).items) {
+          if (p.kind === "photo") expect(Math.abs(p.rotation)).toBeLessThanOrEqual(4);
+          else if (p.style.role === "note") expect(Math.abs(p.rotation)).toBeLessThanOrEqual(2);
+        }
+      }
+      expect(run("entry-1")).toEqual(run("entry-1"));
+      const tilts = (id: string) => run(id).items.map((p) => p.rotation);
+      expect(tilts("entry-1")).not.toEqual(tilts("entry-2"));
+    });
+
+    it("a type with corners gets tape and corners per the seed; one without gets neither", () => {
+      const taped = new Set<string>();
+      let corners = 0;
+      let untaped = 0;
+      for (const id of ids) {
+        const { items } = run(id, { type: withCorners });
+        for (const p of items) {
+          if (p.kind === "photo") {
+            if (p.style.tape) {
+              taped.add(p.style.tape);
+              expect(p.style).toEqual({ role: "photo", mat: true, tape: p.style.tape });
+            } else untaped++;
+          }
+        }
+        const title = items.find((p) => p.style.role === "title")!;
+        if (title.style.corner) {
+          corners++;
+          expect(["A", "B", "C"]).toContain(title.style.corner);
+        }
+      }
+      expect(taped.size).toBeGreaterThan(0);
+      expect(untaped).toBeGreaterThan(0);
+      expect(corners).toBeGreaterThan(0);
+      expect(corners).toBeLessThan(ids.length);
+      for (const id of ids) {
+        for (const p of run(id).items) expect(p.style.tape === undefined && p.style.corner === undefined).toBe(true);
+        const slip = arrange("slip", { ...input("slip", { variation: true }), entry: { ...entryFor("slip"), id } });
+        expect(slip.items.every((p) => p.style.tape === undefined && p.style.corner === undefined)).toBe(true);
+      }
+    });
+  });
 });

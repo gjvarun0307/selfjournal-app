@@ -13,6 +13,8 @@ export interface ReconcileInput {
   items: CanvasItem[];
   /** Media id to width / height. */
   photoAspect: Record<string, number>;
+  /** D10: seeded layout variation (tilts, tape, corners). */
+  variation: boolean;
 }
 
 export interface ReconcilePlan {
@@ -111,7 +113,14 @@ export function planReconcile(input: ReconcileInput): ReconcilePlan {
     for (const i of own.get(entry.id)!) {
       if (i.kind === "field" || i.kind === "links") measured[itemKey(i.kind, i.source)] = { w: i.w, h: i.h };
     }
-    return arrange(type?.templateId ?? "", { entry, type, frameW, measured, photoAspect: input.photoAspect });
+    return arrange(type?.templateId ?? "", {
+      entry,
+      type,
+      frameW,
+      measured,
+      photoAspect: input.photoAspect,
+      variation: input.variation,
+    });
   };
 
   /** Lays the entry's linked items out in `frame` and returns the frame's height. */

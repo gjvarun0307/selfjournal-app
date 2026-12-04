@@ -1,4 +1,6 @@
 import type { EntryTypeDefinition } from "./types";
+import { journalEntryTypes } from "@/plugins/journal/entry-types";
+import { habitsEntryTypes } from "@/plugins/habits/entry-types";
 import { normalizeFields, validateEntryTypes } from "./validate";
 
 const base: EntryTypeDefinition = {
@@ -19,6 +21,26 @@ const base: EntryTypeDefinition = {
 };
 
 describe("validateEntryTypes", () => {
+  it("unit only on number fields, 1-6 chars", () => {
+    const withField = (f: EntryTypeDefinition["fields"][number]) => ({ ...base, fields: [...base.fields, f] });
+    const ok = withField({ key: "kg", label: "Kg", kind: "number", unit: "kg" });
+    expect(() => validateEntryTypes("p", [ok])).not.toThrow();
+    expect(() => validateEntryTypes("p", [withField({ key: "x", label: "X", kind: "text", unit: "h" })])).toThrow(/unit/);
+    expect(() => validateEntryTypes("p", [withField({ key: "x", label: "X", kind: "number", unit: "" })])).toThrow(/unit/);
+    expect(() => validateEntryTypes("p", [withField({ key: "x", label: "X", kind: "number", unit: "toolong" })])).toThrow(/unit/);
+  });
+  it("corners 1-6 non-empty strings", () => {
+    const withCorners = (corners: string[]) => ({ ...base, canvas: { corners } });
+    expect(() => validateEntryTypes("p", [withCorners(["a", "b", "c", "d", "e", "f"])])).not.toThrow();
+    expect(() => validateEntryTypes("p", [withCorners([])])).toThrow(/corners/);
+    expect(() => validateEntryTypes("p", [withCorners(["1", "2", "3", "4", "5", "6", "7"])])).toThrow(/corners/);
+    expect(() => validateEntryTypes("p", [withCorners(["a", ""])])).toThrow(/corners/);
+    expect(() => validateEntryTypes("p", [{ ...base, canvas: {} }])).not.toThrow();
+  });
+  it("Journal's and Habits' types pass", () => {
+    expect(() => validateEntryTypes("journal", journalEntryTypes)).not.toThrow();
+    expect(() => validateEntryTypes("habits", habitsEntryTypes)).not.toThrow();
+  });
   it("accepts a valid type", () => {
     expect(() => validateEntryTypes("p", [base])).not.toThrow();
   });
