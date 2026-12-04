@@ -199,4 +199,20 @@ describe("MediaStore", () => {
     expect(await media.info(rec.id)).toBeNull();
     await expect(media.load(rec.id, "thumb")).rejects.toBeInstanceOf(MediaUnavailableError);
   });
+
+  it("isPending: true after import, false after commit, false for unknown", async () => {
+    const { media, db } = await setup();
+    const rec = await media.importImage("file:///cache/ImagePicker/p.jpg");
+    expect(await media.isPending(rec.id)).toBe(true);
+    await db.transaction(async (tx) => media.commit(tx, [rec.id]));
+    expect(await media.isPending(rec.id)).toBe(false);
+    expect(await media.isPending("nope")).toBe(false);
+  });
+
+  it("info returns the row's mime", async () => {
+    const { media, db } = await setup();
+    const rec = await media.importImage("file:///cache/ImagePicker/m.jpg");
+    await db.run("UPDATE media SET mime = ? WHERE id = ?", ["image/gif", rec.id]);
+    expect((await media.info(rec.id))?.mime).toBe("image/gif");
+  });
 });

@@ -2,7 +2,7 @@ import type { Db } from "@/core/db/types";
 
 export interface MediaRecord {
   id: string;
-  mime: "image/jpeg";
+  mime: string;
   width: number;
   height: number;
 }
@@ -22,6 +22,8 @@ export interface MediaStore {
   importImage(sourceUri: string): Promise<MediaRecord>;
   /** Call inside the owner's transaction with its `tx`: marks pending media as kept. */
   commit(tx: Db, ids: string[]): Promise<void>;
+  /** True while the media is imported but not yet committed by an owner. False for an unknown id. */
+  isPending(id: string): Promise<boolean>;
   info(id: string): Promise<MediaRecord | null>;
   /** `data:image/jpeg;base64,…` of the decrypted image. Rejects with MediaUnavailableError. */
   load(id: string, size: MediaSize): Promise<string>;
