@@ -38,7 +38,7 @@ export function CanvasItemView({
   /** Whether a GIF may play; off, it shows its still. */
   animate?: boolean;
 }) {
-  const { colors, radius } = useTheme();
+  const { colors, radius, fontFamily } = useTheme();
   const pad = 0.02 * widthPx;
   const box = {
     position: "absolute" as const,
@@ -51,7 +51,7 @@ export function CanvasItemView({
   const reportHeight = (e: LayoutChangeEvent) => onTextHeight?.(item.id, e.nativeEvent.layout.height / widthPx);
   const fontSize = (item.font ?? FONT.note) * widthPx;
 
-  const slip = (text: string, tint: string | undefined) => (
+  const slip = (text: string, tint: string | undefined, hand: boolean) => (
     <View
       testID={`canvas-item-${item.id}`}
       onLayout={reportHeight}
@@ -62,7 +62,7 @@ export function CanvasItemView({
         backgroundColor: tint ?? colors.surface,
       }}
     >
-      <Text style={{ color: colors.text, fontSize }}>{text}</Text>
+      <Text style={{ color: colors.text, fontSize, fontFamily: hand ? fontFamily.hand : undefined }}>{text}</Text>
     </View>
   );
 
@@ -106,10 +106,10 @@ export function CanvasItemView({
           </View>
         );
       }
-      return slip(text, item.style.tint ? colors.tints[item.style.tint] : undefined);
+      return slip(text, item.style.tint ? colors.tints[item.style.tint] : undefined, true);
     }
     case "text":
-      return slip(item.body ?? "", item.style.tint ? colors.tints[item.style.tint] : undefined);
+      return slip(item.body ?? "", item.style.tint ? colors.tints[item.style.tint] : undefined, item.style.hand === true);
     case "photo":
     case "photo_day": {
       if (!item.source) return null;

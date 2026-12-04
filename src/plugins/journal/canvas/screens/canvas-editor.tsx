@@ -43,7 +43,7 @@ export const EMPTY_CANVAS_COPY = "A blank page. Add an entry, a note or a photo.
 
 type Selection = { kind: "item"; id: string } | { kind: "frame"; entryId: string } | null;
 /** The note sheet's subject: a new note, or the day text note being edited. */
-type NoteDraft = { id: string | null; body: string } | null;
+type NoteDraft = { id: string | null; body: string; hand: boolean } | null;
 
 /** D10: a nudge in page units, a resize factor and a turn in degrees. */
 const NUDGE = 0.02;
@@ -382,10 +382,10 @@ export function CanvasEditor({ day }: { day: DayKey }) {
       }),
     );
   };
-  const saveNote = (body: string) => {
+  const saveNote = (body: string, hand: boolean) => {
     setNote(null);
-    if (note?.id) return run(canvas.editText(note.id, body));
-    run(canvas.addText(day, body, centre()).then((added) => select({ kind: "item", id: added.id })));
+    if (note?.id) return run(canvas.editText(note.id, body, hand));
+    run(canvas.addText(day, body, centre(), hand).then((added) => select({ kind: "item", id: added.id })));
   };
 
   const empty = loaded.frames.length === 0 && loaded.items.length === 0;
@@ -513,7 +513,7 @@ export function CanvasEditor({ day }: { day: DayKey }) {
             canvas={canvas}
             run={run}
             onConfirm={setConfirming}
-            onEditNote={(target) => setNote({ id: target.id, body: target.body ?? "" })}
+            onEditNote={(target) => setNote({ id: target.id, body: target.body ?? "", hand: target.style.hand === true })}
             onDone={() => select(null)}
           />
         </View>
@@ -525,7 +525,7 @@ export function CanvasEditor({ day }: { day: DayKey }) {
         onEntry={addEntry}
         onNote={() => {
           setAdding(false);
-          setNote({ id: null, body: "" });
+          setNote({ id: null, body: "", hand: true });
         }}
         onPhoto={addPhoto}
         onGif={addGif}
@@ -541,7 +541,7 @@ export function CanvasEditor({ day }: { day: DayKey }) {
       />
       <StickerTray visible={stickers} day={day} onPick={addSticker} onClose={() => setStickers(false)} />
       <TapePicker visible={tapes} onPick={addTape} onClose={() => setTapes(false)} />
-      <NoteSheet visible={note !== null} initial={note?.body} onSave={saveNote} onClose={() => setNote(null)} />
+      <NoteSheet visible={note !== null} initial={note?.body} initialHand={note?.hand} onSave={saveNote} onClose={() => setNote(null)} />
     </View>
   );
 }

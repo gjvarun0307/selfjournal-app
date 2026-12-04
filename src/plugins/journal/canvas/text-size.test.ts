@@ -22,3 +22,16 @@ describe("itemKey", () => {
     expect(itemKey("links", "")).toBe("links:");
   });
 });
+
+describe("estimateTextHeight faces", () => {
+  it("hand face uses its own char width", () => {
+    const text = "x".repeat(40);
+    // at this width the hand face fits 24 chars a line, the app face 19
+    const w = 0.43;
+    const app = estimateTextHeight(text, w, 0.042, false, "app");
+    const hand = estimateTextHeight(text, w, 0.042, false, "hand");
+    expect(estimateTextHeight(text, w, 0.042, false)).toBe(app);
+    expect(hand).not.toBe(app);
+    expect(hand).toBeLessThan(app);
+  });
+});
