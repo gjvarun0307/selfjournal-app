@@ -316,7 +316,8 @@ export function createCanvasService(
             if (info && info.width > 0 && info.height > 0) photoAspect[id] = info.width / info.height;
           }
         }
-        const plan = planReconcile({ entries, typeOf: lookupType, frames, items, photoAspect });
+        const variation = (await ctx.settings.get(VARIATION_KEY)) !== "off";
+        const plan = planReconcile({ entries, typeOf: lookupType, frames, items, photoAspect, variation });
         if (!isEmpty(plan)) {
           await applyPlan(plan, items);
           ({ frames, items } = await readRows(day));

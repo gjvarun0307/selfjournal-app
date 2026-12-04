@@ -262,6 +262,18 @@ describe("CanvasService", () => {
       await expect(canvas.addSticker(DAY, { ...blossom, label: "" }, at)).rejects.toBeInstanceOf(CanvasInvalidError);
     });
 
+    it("load passes the variation setting", async () => {
+      const { journal, canvas, photo } = await setup();
+      const ids = [await photo(), await photo(), await photo()];
+      await journal.create({ day: DAY, typeId: "journal.game", fields: { game: "Celeste" }, photoIds: ids });
+      await canvas.setVariation(false);
+      const off = await canvas.load(DAY);
+      expect(off.items.filter((i) => i.kind === "photo").map((i) => i.rotation)).toEqual([-3, 2, -2]);
+      await canvas.setVariation(true);
+      const on = await canvas.load(DAY);
+      expect(on.items.filter((i) => i.kind === "photo").map((i) => i.rotation)).not.toEqual([-3, 2, -2]);
+    });
+
     it("variation defaults on; setVariation(false) notifies and persists", async () => {
       const { canvas } = await setup();
       expect(await canvas.variation()).toBe(true);
