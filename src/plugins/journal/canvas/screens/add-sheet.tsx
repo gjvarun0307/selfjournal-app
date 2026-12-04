@@ -30,7 +30,7 @@ export function AddButton({ onPress }: { onPress: () => void }) {
   );
 }
 
-/** The + sheet: an entry, a text note, a photo, a sticker, washi tape or a GIF. Each choice closes the sheet first (the caller's handlers do). */
+/** The + sheet: an entry, a text note, a photo, a sticker, washi tape, a doodle or a GIF. Each choice closes the sheet first (the caller's handlers do). */
 export function AddSheet({
   visible,
   onClose,
@@ -39,6 +39,7 @@ export function AddSheet({
   onPhoto,
   onSticker,
   onTape,
+  onDoodle,
   onGif,
 }: {
   visible: boolean;
@@ -48,6 +49,7 @@ export function AddSheet({
   onPhoto: () => void;
   onSticker: () => void;
   onTape: () => void;
+  onDoodle: () => void;
   onGif: () => void;
 }) {
   return (
@@ -57,18 +59,30 @@ export function AddSheet({
       <AddRow icon="image-outline" label="Photo" onPress={onPhoto} />
       <AddRow icon="happy-outline" label="Sticker" onPress={onSticker} />
       <AddRow icon="bandage-outline" label="Washi tape" onPress={onTape} />
+      <AddRow icon="brush-outline" label="Doodle" hint="Draws with one finger. It can't be used with TalkBack." onPress={onDoodle} />
       <AddRow icon="film-outline" label="GIF" onPress={onGif} />
     </Sheet>
   );
 }
 
 /** One choice in the + sheet. */
-function AddRow({ icon, label, onPress }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) {
+function AddRow({
+  icon,
+  label,
+  hint,
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  hint?: string;
+  onPress: () => void;
+}) {
   const { colors, space, radius, font } = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityHint={hint}
       onPress={onPress}
       style={({ pressed }) => ({
         flexDirection: "row",

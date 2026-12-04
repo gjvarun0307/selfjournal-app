@@ -84,7 +84,7 @@ async function setup() {
   };
   /** Reads the stored item back; the service runs calls in order, so this waits for any write before it. */
   const item = async (id: string) => (await canvas.load(DAY)).items.find((i) => i.id === id);
-  return { journal, canvas, tree, show, item, media: core.media };
+  return { journal, canvas, tree, show, item, media: core.media, db: ctx.db };
 }
 
 const gesture = (testID: string, events: Parameters<typeof fireGestureHandler>[1] = []) =>
@@ -768,6 +768,143 @@ describe("CanvasEditor", () => {
         expect(remove).toHaveBeenCalledTimes(1);
         expect(remove.mock.calls[0][0]).toHaveLength(1);
         warn.mockRestore();
+      });
+    });
+
+    describe("draw mode", () => {
+      // The page is hidden from TalkBack while drawing.
+      const scrolls = () => screen.getByTestId("canvas-scroll", HIDDEN).props.scrollEnabled !== false;
+      const startDrawing = async () => {
+        await press("Add to the page");
+        await press("Doodle");
+      };
+      const draw = (...pts: [number, number][]) =>
+        act(async () =>
+          fireGestureHandler(getByGestureTestId("draw-pan"), [
+            { state: State.BEGAN, x: pts[0][0], y: pts[0][1] },
+            // Every point is an ACTIVE event (a state the helper fills in itself would be at 0, 0).
+      ...pts.map(([x, y]) => ({ state: State.ACTIVE, x, y })),
+            { state: State.END, x: pts[pts.length - 1][0], y: pts[pts.length - 1][1] },
+          ]),
+        );
+
+      it("the Doodle row says it draws with one finger", async () => {
+        const { show } = await setup();
+        await show();
+        await press("Add to the page");
+        expect(screen.getByLabelText("Doodle").props.accessibilityHint).toBe("Draws with one finger. It can't be used with TalkBack.");
+      });
+
+      it("Doodle row enters draw mode and turns page scroll off", async () => {
+        const { canvas, show } = await setup();
+        const note = await canvas.addText(DAY, "Selected", { x: 0.5, y: 0.3 });
+        await show();
+        await tap(note.id);
+        expect(screen.getByLabelText("To front")).toBeTruthy();
+        expect(scrolls()).toBe(true);
+        await startDrawing();
+        expect(screen.queryByLabelText("Text note")).toBeNull();
+        expect(scrolls()).toBe(false);
+        expect(screen.getByLabelText("Undo")).toBeTruthy();
+        // The selection goes, and the + button and the selection bar are hidden while drawing.
+        expect(screen.queryByLabelText("To front")).toBeNull();
+        expect(screen.queryByLabelText("Add to the page")).toBeNull();
+        // The page under the layer is hidden from TalkBack.
+        expect(screen.getByLabelText("Note: Selected", HIDDEN).props.accessibilityState).toMatchObject({ selected: false });
+        expect(screen.queryByLabelText("Note: Selected")).toBeNull();
+      });
+
+      it("Done adds the doodle and selects it", async () => {
+        const { canvas, show } = await setup();
+        await show();
+        const scroll = screen.getByTestId("canvas-scroll");
+        await fireEvent(scroll, "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 600 } } });
+        await fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { x: 0, y: 200 } } });
+        await startDrawing();
+        await draw([40, 80], [80, 120], [120, 160]);
+        await press("Done");
+        await waitFor(() => expect(screen.getByLabelText("Doodle").props.accessibilityState).toMatchObject({ selected: true }));
+        expect(screen.queryByLabelText("Undo")).toBeNull();
+        expect(scrolls()).toBe(true);
+        expect(screen.getByLabelText("To front")).toBeTruthy();
+        const { items } = await canvas.load(DAY);
+        expect(items).toHaveLength(1);
+        expect(items[0]).toMatchObject({ kind: "doodle", entryId: null });
+        // Drawn from (0.1, 0.7) to (0.3, 0.9) on the page: 200 px scrolled is 0.5 page units down.
+        expect(items[0].x + items[0].w / 2).toBeCloseTo(0.2, 6);
+        expect(items[0].y + items[0].h / 2).toBeCloseTo(0.8, 6);
+      });
+
+      it("Done with no strokes adds nothing and leaves draw mode", async () => {
+        const { canvas, show } = await setup();
+        await show();
+        await startDrawing();
+        await press("Done");
+        await settle();
+        expect(screen.queryByLabelText("Undo")).toBeNull();
+        expect(scrolls()).toBe(true);
+        expect(screen.getByLabelText("Add to the page")).toBeTruthy();
+        expect((await canvas.load(DAY)).items).toHaveLength(0);
+      });
+
+      it("Cancel leaves draw mode without saving", async () => {
+        const { canvas, show } = await setup();
+        await show();
+        await startDrawing();
+        await draw([40, 80], [80, 120]);
+        await press("Cancel");
+        await settle();
+        expect(screen.queryByLabelText("Undo")).toBeNull();
+        expect(scrolls()).toBe(true);
+        expect((await canvas.load(DAY)).items).toHaveLength(0);
+      });
+
+      it("lock discards strokes", async () => {
+        const { canvas, show, tree } = await setup();
+        const addDoodle = jest.spyOn(canvas, "addDoodle");
+        await show();
+        await startDrawing();
+        await draw([40, 80], [80, 120]);
+        mockLocked = true;
+        await screen.rerender(tree());
+        expect(screen.queryByLabelText("Undo")).toBeNull();
+        expect(scrolls()).toBe(true);
+        mockLocked = false;
+        await screen.rerender(tree());
+        await settle();
+        expect(screen.queryByLabelText("Undo")).toBeNull();
+        expect(addDoodle).not.toHaveBeenCalled();
+        expect((await canvas.load(DAY)).items).toHaveLength(0);
+      });
+
+      it("day change discards strokes", async () => {
+        const { canvas, show, tree } = await setup();
+        const addDoodle = jest.spyOn(canvas, "addDoodle");
+        await show();
+        await startDrawing();
+        await draw([40, 80], [80, 120]);
+        await screen.rerender(tree(OTHER_DAY));
+        await screen.findByTestId("canvas-page");
+        expect(screen.queryByLabelText("Undo")).toBeNull();
+        expect(scrolls()).toBe(true);
+        await settle();
+        expect(addDoodle).not.toHaveBeenCalled();
+        expect((await canvas.load(DAY)).items).toHaveLength(0);
+        expect((await canvas.load(OTHER_DAY)).items).toHaveLength(0);
+      });
+
+      it("corrupt doodle renders empty, deletes", async () => {
+        const { canvas, show, item, db } = await setup();
+        const added = (await canvas.addDoodle(DAY, [{ pen: "ink", width: 0.012, pts: [0.2, 0.3, 0.4, 0.5] }]))!;
+        await db.run("UPDATE journal_canvas_items SET body = ? WHERE id = ?", ["{", added.id]);
+        await show();
+        expect(screen.getByTestId(`canvas-item-${added.id}`, HIDDEN)).toBeTruthy();
+        expect(screen.queryByTestId("doodle-stroke-0", HIDDEN)).toBeNull();
+        await tap(added.id);
+        expect(screen.getByLabelText("Doodle").props.accessibilityState).toMatchObject({ selected: true });
+        await press("Delete");
+        await press("Delete");
+        expect(await item(added.id)).toBeUndefined();
       });
     });
 
