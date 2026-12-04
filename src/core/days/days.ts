@@ -7,6 +7,13 @@ export function dayKey(d: Date): DayKey {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+/** True for a real calendar day written "YYYY-MM-DD" (not "2026-02-30"). */
+export function isDayKey(value: string): value is DayKey {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = parse(value);
+  return dayKey(new Date(y, m - 1, d)) === value;
+}
+
 function parse(day: DayKey): [number, number, number] {
   const [y, m, d] = day.split("-").map(Number);
   return [y, m, d];

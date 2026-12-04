@@ -7,6 +7,7 @@ import { MediaImage } from "@/core/media/media-image";
 import { useTheme } from "@/theme/use-theme";
 import type { JournalEntry } from "../journal-service";
 import { useJournal } from "../use-journal";
+import { useCanvas } from "../canvas/use-canvas";
 import { InlineConfirm } from "@/core/ui/inline-confirm";
 import { LinkChips } from "./link-chip";
 import { Rating } from "./rating";
@@ -23,6 +24,7 @@ export function EntryDetailScreen({ id }: { id: string }) {
   const { colors, space, radius, font } = useTheme();
   const host = useHost();
   const journal = useJournal();
+  const canvas = useCanvas();
   const [loaded, setLoaded] = useState<{ id: string; entry: JournalEntry | null } | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -60,6 +62,13 @@ export function EntryDetailScreen({ id }: { id: string }) {
       deleting.current = false;
       setBusy(false);
     }
+  };
+
+  const switchDay = (day: string) => {
+    canvas.setView("canvas").then(
+      () => router.dismissTo({ pathname: "/", params: { day } }),
+      (e) => console.warn("[Journal] could not save the view", e),
+    );
   };
 
   const button = (label: string, onPress: () => void) => (
@@ -138,9 +147,17 @@ export function EntryDetailScreen({ id }: { id: string }) {
           onCancel={() => setConfirming(false)}
         />
       ) : (
-        <View style={{ flexDirection: "row", gap: space.md }}>
-          {type ? button("Edit", () => router.push({ pathname: "/journal/edit", params: { id } })) : null}
-          {button("Delete", () => setConfirming(true))}
+        <View style={{ gap: space.md }}>
+          <View style={{ flexDirection: "row", gap: space.md }}>
+            {type ? button("Edit", () => router.push({ pathname: "/journal/edit", params: { id } })) : null}
+            {button("Delete", () => setConfirming(true))}
+          </View>
+          <View style={{ flexDirection: "row" }}>
+            {button("View as canvas frame", () => router.push({ pathname: "/journal/frame", params: { id } }))}
+          </View>
+          <View style={{ flexDirection: "row" }}>
+            {button("Switch whole day to canvas", () => switchDay(entry.day))}
+          </View>
         </View>
       )}
     </ScrollView>

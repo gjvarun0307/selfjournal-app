@@ -3,6 +3,7 @@ jest.mock("expo-crypto", () => ({ randomUUID: () => "11111111-2222-3333-4444-555
 import { PluginHost } from "@/core/plugins/host";
 import { createTestServices } from "@/core/test-services";
 import { ALL_PLUGINS } from "@/plugins";
+import { createCanvasService } from "./canvas/canvas-service";
 import { createJournalService, EntryInvalidError, getJournalService } from "./journal-service";
 
 async function setup() {
@@ -85,6 +86,29 @@ describe("JournalService", () => {
     expect((await service.get(e2.id))?.photoIds).toEqual([b]);
     expect(await services.media.info(b)).not.toBeNull();
     await expect(service.remove(e1.id)).rejects.toBeInstanceOf(EntryInvalidError);
+  });
+
+  it("entry delete keeps day items", async () => {
+    const { services, host, ctx, service } = await setup();
+    const e = await service.create({ day: "2026-05-10", typeId: "journal.day", fields: { text: "1" }, photoIds: [] });
+    const other = await service.create({ day: "2026-05-10", typeId: "journal.day", fields: { text: "2" }, photoIds: [] });
+    let n = 0;
+    const canvas = createCanvasService(ctx, (id) => host.entryType(id), { randomId: () => `item-${++n}` });
+    const { frames } = await canvas.load("2026-05-10");
+    const frame = frames.find((f) => f.entryId === e.id)!;
+    await services.db.run(
+      `INSERT INTO journal_canvas_items (id, day, entry_id, kind, source, body, x, y, w, h, z, created_at, updated_at)
+       VALUES ('day-1', '2026-05-10', NULL, 'text', NULL, 'hello', ?, ?, 0.3, 0.1, 99, 1, 1)`,
+      [frame.x + 0.1, frame.y + 0.05],
+    );
+    await service.remove(e.id);
+    expect(await services.db.all("SELECT * FROM journal_frames WHERE entry_id = ?", [e.id])).toEqual([]);
+    expect(await services.db.all("SELECT * FROM journal_canvas_items WHERE entry_id = ?", [e.id])).toEqual([]);
+    expect(await services.db.all("SELECT * FROM journal_frames WHERE entry_id = ?", [other.id])).toHaveLength(1);
+    expect(await services.db.all("SELECT * FROM journal_canvas_items WHERE entry_id = ?", [other.id])).toHaveLength(1);
+    expect(await services.db.all("SELECT x, y FROM journal_canvas_items WHERE id = 'day-1'")).toEqual([
+      { x: frame.x + 0.1, y: frame.y + 0.05 },
+    ]);
   });
 
   it("a failed media cleanup after commit still notifies and resolves", async () => {

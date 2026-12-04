@@ -56,5 +56,19 @@ CREATE TABLE journal_entry_photos (entry_id TEXT NOT NULL REFERENCES journal_ent
   PRIMARY KEY (entry_id, plugin_id, ref_id));
 CREATE INDEX journal_entry_links_ref ON journal_entry_links (plugin_id, ref_id);`,
     },
+    {
+      // Canvas (Plan 7a). A links item's source is '' so the unique index covers it.
+      id: "journal:003",
+      up: `CREATE TABLE journal_frames (entry_id TEXT PRIMARY KEY REFERENCES journal_entries(id) ON DELETE CASCADE,
+  day TEXT NOT NULL, x REAL NOT NULL, y REAL NOT NULL, w REAL NOT NULL, h REAL NOT NULL,
+  sized INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+CREATE INDEX journal_frames_day ON journal_frames (day);
+CREATE TABLE journal_canvas_items (id TEXT PRIMARY KEY, day TEXT NOT NULL, entry_id TEXT, kind TEXT NOT NULL,
+  source TEXT, body TEXT, style TEXT NOT NULL DEFAULT '{}', x REAL NOT NULL, y REAL NOT NULL, w REAL NOT NULL,
+  h REAL NOT NULL, rotation REAL NOT NULL DEFAULT 0, font REAL, z INTEGER NOT NULL, hidden INTEGER NOT NULL DEFAULT 0,
+  touched INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+CREATE INDEX journal_canvas_items_day ON journal_canvas_items (day, z);
+CREATE UNIQUE INDEX journal_canvas_items_linked ON journal_canvas_items (entry_id, kind, source) WHERE entry_id IS NOT NULL;`,
+    },
   ],
 };

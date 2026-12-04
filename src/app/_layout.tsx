@@ -57,6 +57,7 @@ function RootStack() {
           <Stack.Screen name="journal/new" options={{ title: "New entry" }} />
           <Stack.Screen name="journal/edit" options={{ title: "Entry" }} />
           <Stack.Screen name="journal/[id]" options={{ title: "Entry" }} />
+          <Stack.Screen name="journal/frame" options={{ title: "Entry" }} />
           <Stack.Screen name="habits/new" options={{ title: "New habit" }} />
           {/* The habit's page sets its title to the habit's name. */}
           <Stack.Screen name="habits/[id]/index" options={{ title: "" }} />

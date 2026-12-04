@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 
 import { AppProvider, type AppServices } from "@/core/app-provider";
 import { PluginHost } from "@/core/plugins/host";
@@ -6,15 +6,18 @@ import { createTestServices } from "@/core/test-services";
 import { ALL_PLUGINS } from "@/plugins";
 import { dayKey } from "@/core/days/days";
 import { getJournalService } from "../journal-service";
+import { getCanvasService } from "../canvas/canvas-service";
 import { ENTRY_MISSING_COPY, EntryDetailScreen } from "./entry-detail-screen";
 
 let mockId = 0;
 jest.mock("expo-crypto", () => ({ randomUUID: () => `entry-${++mockId}` }));
 
-const mockRouter = { push: jest.fn(), back: jest.fn() };
+const mockRouter = { push: jest.fn(), back: jest.fn(), dismissTo: jest.fn() };
 const mockTitle = jest.fn();
 jest.mock("expo-router", () => ({
-  router: { push: (...a: unknown[]) => mockRouter.push(...a), back: (...a: unknown[]) => mockRouter.back(...a) },
+  router: { push: (...a: unknown[]) => mockRouter.push(...a), back: (...a: unknown[]) => mockRouter.back(...a),
+    dismissTo: (...a: unknown[]) => mockRouter.dismissTo(...a),
+  },
   Stack: { Screen: ({ options }: { options: { title: string } }) => (mockTitle(options.title), null) },
 }));
 
@@ -32,12 +35,14 @@ async function setup() {
         <EntryDetailScreen id={id} />
       </AppProvider>,
     );
-  return { core, journal, view };
+  const canvas = getCanvasService(host.contextFor("journal"), (id) => host.entryType(id));
+  return { core, journal, canvas, view };
 }
 
 beforeEach(() => {
   mockRouter.push.mockClear();
   mockRouter.back.mockReset();
+  mockRouter.dismissTo.mockClear();
   mockTitle.mockClear();
 });
 
@@ -68,6 +73,25 @@ describe("EntryDetailScreen", () => {
     await screen.findByText("Hi");
     await fireEvent.press(screen.getByLabelText("Edit"));
     expect(mockRouter.push).toHaveBeenCalledWith({ pathname: "/journal/edit", params: { id: e.id } });
+  });
+
+  it("View as canvas frame opens the frame view for this entry", async () => {
+    const { journal, view } = await setup();
+    const e = await journal.create({ day: today(), typeId: "journal.day", fields: { text: "Hi" }, photoIds: [] });
+    await view(e.id);
+    await screen.findByText("Hi");
+    await fireEvent.press(screen.getByLabelText("View as canvas frame"));
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: "/journal/frame", params: { id: e.id } });
+  });
+
+  it("Switch whole day to canvas saves the view and opens that day", async () => {
+    const { canvas, journal, view } = await setup();
+    const e = await journal.create({ day: "2026-01-05", typeId: "journal.day", fields: { text: "Hi" }, photoIds: [] });
+    await view(e.id);
+    await screen.findByText("Hi");
+    await fireEvent.press(screen.getByLabelText("Switch whole day to canvas"));
+    await waitFor(() => expect(mockRouter.dismissTo).toHaveBeenCalledWith({ pathname: "/", params: { day: "2026-01-05" } }));
+    expect(await canvas.view()).toBe("canvas");
   });
 
   it("Delete then confirm removes the entry and goes back", async () => {
