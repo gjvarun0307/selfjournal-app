@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import Svg, { Defs, Path, Pattern, Rect as SvgRect } from "react-native-svg";
@@ -10,9 +10,14 @@ import { parseDoodle, strokePath } from "../doodle";
 import { tapePath } from "../tape-path";
 import type { CanvasItem } from "../types";
 
+/** White edge layers stacked under a sticker's glyph: one blurred halo is too faint on light paper. */
+const STICKER_EDGE_LAYERS = 3;
+const STICKER_SHADOW_OPACITY = 0.5;
+
 /**
- * A sticker from its row alone: the emoji (`body`) at 0.7 of the box, a die-cut white halo and a soft drop
- * shadow, and for an achievement a thin ring in its tier colour.
+ * A sticker from its row alone: the emoji (`body`) at 0.7 of the box, cut out of white paper (the same glyph
+ * stacked under itself with a white halo) with a soft shadow round the cut-out, and for an achievement a
+ * thin ring in its tier colour. Only the top glyph is drawn visibly; the layers under it show only at the edge.
  */
 export function StickerView({ item, widthPx }: { item: CanvasItem; widthPx: number }) {
   const { colors } = useTheme();
@@ -20,6 +25,16 @@ export function StickerView({ item, widthPx }: { item: CanvasItem; widthPx: numb
   const h = item.h * widthPx;
   const tier = item.style.tier;
   const ring = Math.max(1, 0.006 * widthPx);
+  const edge = Math.max(2, 0.01 * widthPx);
+  // Each layer reaches `pad` past the box and pads its text by as much (same centre), so the shadows have
+  // room: Android clips a text shadow at the text's own box.
+  const pad = 3 * edge;
+  const glyph = { fontSize: 0.7 * w, textAlign: "center" as const, padding: pad };
+  const layer = (key: string, children: ReactNode) => (
+    <View key={key} pointerEvents="none" style={{ position: "absolute", inset: -pad, alignItems: "center", justifyContent: "center" }}>
+      {children}
+    </View>
+  );
   return (
     <View
       testID={`canvas-item-${item.id}`}
@@ -47,17 +62,36 @@ export function StickerView({ item, widthPx }: { item: CanvasItem; widthPx: numb
           }}
         />
       ) : null}
-      <Text
-        style={{
-          fontSize: 0.7 * w,
-          textAlign: "center",
-          textShadowColor: colors.canvas.mat,
-          textShadowRadius: Math.max(2, 0.012 * widthPx),
-          textShadowOffset: { width: 0, height: 0 },
-        }}
-      >
-        {item.body}
-      </Text>
+      {layer(
+        "shadow",
+        <Text
+          testID={`sticker-shadow-${item.id}`}
+          importantForAccessibility="no"
+          style={{
+            ...glyph,
+            opacity: STICKER_SHADOW_OPACITY,
+            textShadowColor: colors.scrim,
+            // Not offset: Android cuts an offset emoji shadow off in a straight line below the glyph.
+            textShadowRadius: 2.5 * edge,
+            textShadowOffset: { width: 0, height: 0 },
+          }}
+        >
+          {item.body}
+        </Text>,
+      )}
+      {Array.from({ length: STICKER_EDGE_LAYERS }, (_, i) =>
+        layer(
+          `edge${i}`,
+          <Text
+            testID={`sticker-edge-${item.id}`}
+            importantForAccessibility="no"
+            style={{ ...glyph, textShadowColor: colors.canvas.mat, textShadowRadius: edge, textShadowOffset: { width: 0, height: 0 } }}
+          >
+            {item.body}
+          </Text>,
+        ),
+      )}
+      {layer("glyph", <Text style={glyph}>{item.body}</Text>)}
     </View>
   );
 }
