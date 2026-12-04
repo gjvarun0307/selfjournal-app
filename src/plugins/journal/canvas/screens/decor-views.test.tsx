@@ -38,9 +38,27 @@ const row = (style: CanvasItem["style"]): CanvasItem => ({
 describe("StickerView", () => {
   it("sticker renders from its row alone", async () => {
     await render(<StickerView item={row({ label: "First page", tier: "gold" })} widthPx={400} />);
-    expect(screen.getByText("📖")).toBeTruthy();
+    expect(screen.getAllByText("📖").length).toBeGreaterThan(0);
     const ring = StyleSheet.flatten(screen.getByTestId("sticker-ring-s1").props.style);
     expect(ring.borderColor).toBe(tokens.light.tiers.gold);
+  });
+
+  it("the die-cut: white edge layers under the glyph and a soft shadow beneath them", async () => {
+    await render(<StickerView item={row({ label: "Cherry blossom" })} widthPx={400} />);
+    const edges = screen.getAllByTestId("sticker-edge-s1").map((t) => StyleSheet.flatten(t.props.style));
+    expect(edges.length).toBeGreaterThanOrEqual(2);
+    for (const e of edges) {
+      expect(e.textShadowColor).toBe(tokens.light.canvas.mat);
+      expect(e.textShadowOffset).toEqual({ width: 0, height: 0 });
+    }
+    const drop = screen.getByTestId("sticker-shadow-s1");
+    const dropText = StyleSheet.flatten(drop.props.style);
+    expect(dropText.textShadowColor).toBe(tokens.light.scrim);
+    // A soft shadow round the cut-out: wider than the white edge, and faint.
+    expect(dropText.textShadowRadius).toBeGreaterThan(edges[0].textShadowRadius);
+    expect(dropText.opacity).toBeLessThan(1);
+    // Only the top glyph is read; the layers under it are decoration.
+    for (const t of [...screen.getAllByTestId("sticker-edge-s1"), drop]) expect(t.props.importantForAccessibility).toBe("no");
   });
 
   it("a pack sticker has no ring", async () => {
