@@ -385,6 +385,20 @@ describe("PluginHost", () => {
     });
   });
 
+  describe("stickers", () => {
+    it("stickerSources lists plugins with stickers, with enabled and a bound list", async () => {
+      const { ctx } = setup();
+      const list = async (c: { pluginId: string }) => [{ id: `${c.pluginId}.s`, emoji: "🌱", label: "S" }];
+      const host = new PluginHost([{ ...plain("a"), stickers: { list } }, plain("b"), { ...plain("c"), stickers: { list } }], ctx);
+      await host.start();
+      await host.setEnabled("c", false);
+      const sources = host.contextFor("b").plugins.stickerSources();
+      expect(sources.map((s) => [s.pluginId, s.enabled])).toEqual([["a", true], ["c", false]]);
+      expect((await sources[0].list()).map((x) => x.id)).toEqual(["a.s"]);
+      expect((await sources[1].list()).map((x) => x.id)).toEqual(["c.s"]);
+    });
+  });
+
   describe("life stats", () => {
     const stats = (over: object = {}) => ({
       actions: [{ id: "a.tick", event: "x" as never, points: 10, target: () => "t", key: () => "k", day: () => "2026-01-01" as never }],
