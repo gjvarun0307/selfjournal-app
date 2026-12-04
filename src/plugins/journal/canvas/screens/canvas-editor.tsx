@@ -174,10 +174,13 @@ export function CanvasEditor({ day }: { day: DayKey }) {
     },
   });
   // Pinch and twist run together; the change is written once, when the last of the two ends. The count
-  // lives on the JS thread: each gesture reports its start and end there once, never per frame.
+  // lives on the JS thread: each gesture reports its start and end there once, never per frame. While
+  // they run the page holds still: the scroll runs alongside them and would otherwise follow one finger.
   const twist = useRef({ active: 0, scale: 1, radians: 0 });
+  const [twisting, setTwisting] = useState(false);
   const startTwist = () => {
     twist.current.active++;
+    setTwisting(true);
   };
   const endTwistPart = (part: "scale" | "radians", value: number, canceled: boolean) => {
     const t = twist.current;
@@ -186,6 +189,7 @@ export function CanvasEditor({ day }: { day: DayKey }) {
     t.active = Math.max(0, t.active - 1);
     if (t.active > 0) return;
     twist.current = { active: 0, scale: 1, radians: 0 };
+    setTwisting(false);
     endTwist(t.scale, t.radians);
   };
   const pinch = usePinchGesture({
@@ -305,6 +309,7 @@ export function CanvasEditor({ day }: { day: DayKey }) {
           requireToFail={[pan, resize]}
           // A second finger that lands a moment after the first would otherwise lose the pinch to the scroll.
           simultaneousWith={[pinch, rotate]}
+          scrollEnabled={!twisting}
           scrollEventThrottle={16}
           onScroll={(e) => {
             scrollY.current = e.nativeEvent.contentOffset.y;

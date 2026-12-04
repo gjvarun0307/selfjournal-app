@@ -294,6 +294,33 @@ describe("CanvasEditor", () => {
     expect(waitFor).toEqual(expect.arrayContaining([getByGestureTestId("canvas-pan").handlerTag]));
   });
 
+  it("holds the page still while two fingers pinch or twist, and lets it scroll again after", async () => {
+    const { canvas, show } = await setup();
+    const note = await canvas.addText(DAY, "Still", { x: 0.5, y: 0.3 });
+    await show();
+    await tap(note.id);
+    // On the device the page followed one of the two fingers, so it drifted under a pinch or twist.
+    const scrolls = () => screen.getByTestId("canvas-scroll").props.scrollEnabled !== false;
+    expect(scrolls()).toBe(true);
+    const pinch = createGestureController("canvas-pinch");
+    const rotate = createGestureController("canvas-rotate");
+    await act(async () => {
+      pinch.begin();
+      rotate.begin();
+      pinch.activate({ scale: 1.5 });
+      rotate.activate({ rotation: 0.2 });
+    });
+    expect(scrolls()).toBe(false);
+    await act(async () => {
+      pinch.end({ scale: 1.5 });
+    });
+    expect(scrolls()).toBe(false);
+    await act(async () => {
+      rotate.end({ rotation: 0.2 });
+    });
+    expect(scrolls()).toBe(true);
+  });
+
   it("drags a selected frame with the items inside it, and resizes it from the knob", async () => {
     const { journal, canvas, show } = await setup();
     const entry = await journal.create({ day: DAY, typeId: "journal.day", fields: { text: "Calm morning" }, photoIds: [] });
