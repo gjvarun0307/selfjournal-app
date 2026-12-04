@@ -11,6 +11,7 @@ import { tokens } from "@/theme/tokens";
 import { getJournalService } from "../../journal-service";
 import { pickImages } from "../../pick-images";
 import { getCanvasService } from "../canvas-service";
+import { itemAt } from "../geometry";
 import { CanvasEditor, EMPTY_CANVAS_COPY } from "./canvas-editor";
 
 let mockId = 0;
@@ -462,6 +463,30 @@ describe("CanvasEditor", () => {
     expect(screen.queryByLabelText("Edit entry")).toBeNull();
     expect(screen.getByLabelText("To front")).toBeTruthy();
     expect(screen.getByLabelText("How was the day?: Calm morning").props.accessibilityState).toMatchObject({ selected: true });
+  });
+
+  it("a tap on the selected frame's surface never selects an item that shows nothing", async () => {
+    const { journal, canvas, show } = await setup();
+    const entry = await journal.create({ day: DAY, typeId: "journal.game", fields: { game: "Celeste", remember: "Fun" }, photoIds: [] });
+    const note = (await canvas.load(DAY)).items.find((i) => i.entryId === entry.id && i.source === "remember")!;
+    // Emptied: the row stays (so the note comes back where it was) but draws nothing.
+    await journal.update(entry.id, { fields: { remember: "" }, photoIds: [] });
+    const { frames, items } = await canvas.load(DAY);
+    const frame = frames[0];
+    const p = { x: note.x + note.w / 2, y: note.y + note.h / 2 };
+    expect(itemAt(items, p)?.id).toBe(note.id);
+    expect(itemAt(items.filter((i) => i.id !== note.id), p)).toBeUndefined();
+    await show();
+    expect(screen.queryByTestId(`canvas-item-${note.id}`, HIDDEN)).toBeNull();
+    await tap(`frame-${entry.id}`);
+    const at = { x: (p.x - frame.x) * 400, y: (p.y - frame.y) * 400 + tokens.font.small };
+    await gesture("canvas-tap-frame-surface", [
+      { state: State.BEGAN, ...at },
+      { state: State.ACTIVE, ...at },
+      { state: State.END, ...at },
+    ]);
+    expect(screen.getByLabelText("Edit entry")).toBeTruthy();
+    expect(screen.queryByLabelText("To front")).toBeNull();
   });
 
   it("accessibility actions move and resize an item", async () => {
