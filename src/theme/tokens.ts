@@ -1,6 +1,10 @@
 import type { CardTint } from "@/core/entry-types/types";
 import type { Tier } from "@/core/rewards/types";
 
+/** D2: tape colour names stored in rows; the colour values come with the tape view. */
+export type TapeColor = "rose" | "sage" | "sky" | "butter" | "lilac" | "kraft";
+export const TAPE_COLORS: readonly TapeColor[] = ["rose", "sage", "sky", "butter", "lilac", "kraft"];
+
 export type ColorTokens = {
   background: string;
   surface: string;
