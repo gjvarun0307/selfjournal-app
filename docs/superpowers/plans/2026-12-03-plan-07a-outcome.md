@@ -1,8 +1,8 @@
 # Plan 7a (Canvas and frames): outcome and handoff
 
-*Completed 2026-12-03 on branch `plan-07a-canvas` (not merged, not pushed). The final whole-branch review has not run yet.*
+*Completed 2026-12-03 on branch `plan-07a-canvas` (not merged, not pushed). The final whole-branch review (`cc916bc..c5184b7`) found nothing critical and one important issue (I1, rating and links ignored the page scale) and seven minors; its verdict was "ready to merge with fixes". The fix wave after it is below ("Final review and fix wave").*
 
-**Status:** all 10 tasks done (commits `3298768..e6542fc` for Tasks 1–9, then Task 10's device fixes `70e279d..b497bcb` and the `docs:` commit). 1000 tests pass (108 suites), `tsc` is clean and `npx expo lint` reports 0 problems. Task 10 ran the 9 brief checks and the 4 checks the task reviews left for the device on the Android emulator (`Medium_Phone`, emulator-5554, 1080×2400 at 420 dpi, Metro on 8082, no native rebuild). All pass after the fixes below; two points can't be judged on the emulator and need a real phone (see "Not checkable on the emulator").
+**Status:** all 10 tasks done (commits `64688db..e6542fc`: the plan, then Tasks 1–9 from `3298768`; then Task 10's device fixes `70e279d..b497bcb` and the `docs:` commit). 1000 tests pass (108 suites), `tsc` is clean and `npx expo lint` reports 0 problems. Task 10 ran the 9 brief checks and the 4 checks the task reviews left for the device on the Android emulator (`Medium_Phone`, emulator-5554, 1080×2400 at 420 dpi, Metro on 8082, no native rebuild). All pass after the fixes below; three points can't be judged on the emulator and need a real phone (see "Not checkable on the emulator").
 
 Task 10 was run twice. The first run was cut off after four fixes (`70e279d`, `c04a96b`, `ac116a8`, `e090974`) and recorded no results. The second run (Ruling R8) kept those commits, redid every check and wrote this document.
 
@@ -58,6 +58,23 @@ Extra checks the task reviews left for the device:
 - Tooling: `adb shell screenrecord --output-format=frames` ignores `--time-limit` and keeps writing after the file is deleted. It filled the emulator's `/data` (10 GB) during this run, so SQLite writes failed with "database or disk is full" (seen once, as the calm canvas warning). Killing it freed the space. Use mp4 recordings, and `pkill -f screenrecord` after.
 - The emulator data now holds: no PIN (removed after check 6 for a recording, as it was found at the start of this run), Sat, Nov 28 with the four test entries and notes "Second", "Third", "Hi"; today's page from the first run.
 
+## Final review and fix wave
+
+The final whole-branch review (read-only, `cc916bc..c5184b7`) found no critical issue, one important one and seven minors. The fix wave:
+
+| Finding | Commit | Change |
+|---|---|---|
+| I1: rating stars and link chips had fixed dp sizes inside a page-unit box, so a pinch or TalkBack Bigger/Smaller only changed the outline, and the game template's five stars overflowed a 0.3-wide box on a 360 dp phone. | `e4714d5` | Stars are `item.font × widthPx`, capped so the row of five with its gaps fits `item.w`; chips' text, padding and gaps scale from `item.font × widthPx`. The links item has automatic height and reports it (D6). `Rating`'s `size` and `LinkChips`' `fontSize` are optional, so Cards are unchanged. Tests: a rating pinched ×2 (and on a page twice as wide) has stars and gaps twice the size; a narrow rating's row fits its width; chips pinched ×2 double; the links item reports its height. |
+| M1: the twisting scroll lock was a counter; one lost end left the page unscrollable and every later pinch unsaved. | `5a0a443` | Pinch and twist each set their own flag (idempotent; an end without a start is ignored). The lock is derived: `scrollEnabled={!(twisting && selection?.kind === "item")}`. A lock or day change (the existing `useChanged` blocks) clears `twisting` and starts a new round that drops any flag left on. Tests: after a pinch and twist whose ends never arrive, a lock or a day change leaves the page scrollable and a later pinch alone is saved; deselecting unlocks the page. |
+| M2: a tap on the selected frame's surface could select an item that draws nothing (an emptied field, links with none left). | `efed399` | The surface's hit test skips items whose TalkBack label is null (the same predicate as `itemLabel`). Test with an emptied field under the tap: the frame stays selected. |
+| M7: the structural editor tests read Gesture Handler's Jest internals. | `f9a1d3d` | A comment names them (`handlerTags`, `handlerTag`, `config.maxDist`, `gestureRelations`). |
+| M6 + T5 trivia | `c21cb55` | `geometry.test.ts` comment arithmetic (y 0.71–1.11); `PixelRatio` spy restored in `finally`; "at or below" comment. |
+| M3, M4, M5, M6 (doc) | this doc | M5 recorded as a deliberate deviation; M3 and M4 deferred; commit range, "three points", T9 line and the review result fixed. |
+
+After the fix wave: 1008 tests pass (108 suites), `tsc` is clean and `npx expo lint` reports 0 problems.
+
+**Device look (I1), emulator-5554, Metro 8082, Today's page, game entry "4 of 5" rating, default size:** the five stars fill the 0.3-wide rating box (box 324 px wide on the 1080 px screen, row about 310 px, stars about 54 px = 0.05 × 411 dp). After selecting the rating and a synthetic two-finger pinch (`sendevent`, fingers 200 → 400 px apart; Gesture Handler reported about ×1.4), the box grew to about 460 px and the stars to about 75 px, in proportion: the stars scale with the pinch. The links item was not looked at on the device: no test day has an entry with links, and making one (a Habits win or Recovery note) wasn't quick; its scaling and height report are covered by `canvas-page.test.tsx`. The test data keeps the pinched rating. Check 8 (the same page at 720 × 1280) was not re-run for the rating; the widthPx test covers it.
+
 ## Decisions as built
 
 | # | Decision | As built |
@@ -67,7 +84,7 @@ Extra checks the task reviews left for the device:
 | D3 | Clamps: item `w` 0.08–1.2 with aspect kept, centre x 0–1, `y ≥ 0`, rotation (−180, 180]; frame `w` 0.3–1, `h ≥ 0.15`, `x` 0–(1 − w), `y ≥ 0`. | As planned (`clampItem`, `clampFrame`); `normaliseRotation` returns 0, not −0. |
 | D4 | Fonts title 0.07, note 0.042, tag 0.038, rating 0.05, links 0.036, day note 0.045; chars per line `floor(w / (font × 0.52))`, line height × 1.35, padding 0.02 a side. | As planned (`text-size.ts`). |
 | D5 | Untouched frame: every `load` re-arranges its linked items and (unless `sized`) its height, writing only differences > 0.001; touched frame: only new linked items, at `freeSpot`. | As planned, plus R6/R6a: a frame that grows pushes later frames and the items below its old bottom down by the same amount; linked items of an untouched frame move only with their frame. Growth only: a frame that shrinks leaves a gap. |
-| D6 | Text items report their rendered height (`reportHeight`, threshold 0.002, never sets `touched`); templates reuse a stored height when the row's `w` matches within 0.001. | As planned (R5: an edit at the same width keeps the stored height until the item re-reports). Seen on device: an edit and a re-measure settle without anything moving. |
+| D6 | Text items report their rendered height (`reportHeight`, threshold 0.002, never sets `touched`); templates reuse a stored height when the row's `w` matches within 0.001. | As planned (R5: an edit at the same width keeps the stored height until the item re-reports). Seen on device: an edit and a re-measure settle without anything moving. Since the fix wave the links item reports its height too (I1). |
 | D7 | `toFront` / `toBack` only; frames have no `z` and draw beneath items. | As planned. |
 | D8 | Journal setting `view` (`"cards"` default or `"canvas"`) through `CanvasService.view()/setView()`, which notifies. | As planned, plus `70e279d` (an unreadable view shows Cards) and no body until the view loads (Task 8 review). |
 | D9 | Canvas photos load `thumb` when on-screen width × pixel ratio ≤ the limit, else `full`. | Limit **640** device px (`THUMB_MAX_PX`), not the plan's 400 (Task 5 fix round). |
@@ -87,28 +104,36 @@ Extra checks the task reviews left for the device:
 | R8 | Task 10 was redone from scratch, keeping the first run's four fixes. | The first run recorded no results. | Repeated checks. |
 | T10-1 | The header wraps onto a second line when it doesn't fit (`b497bcb`). On a 411 dp phone a past day's header takes two lines; today's still takes one. | Something had to give; wrapping keeps every control reachable and leaves the layout alone when it fits. | A different header layout (e.g. the toggle always on its own row, or icons). |
 | T10-2 | The page doesn't scroll while two fingers pinch or twist an item (`4617b56`). | The scroll runs alongside the pinch (so a late second finger still pinches) and would otherwise follow one finger. | Someone who wants to scroll with two fingers while an item is selected can't; one finger still scrolls. |
+| M5 | On the canvas the day screen hides the "Add entry" bar; an entry is added from the canvas's + → Entry. Spec §8 says "Add entry stays on both" views; this deviation is deliberate (plan Task 8, recorded after the final review). | Plan Task 8: the canvas has its own + with Entry. | One more tap to add an entry on the canvas; bring the bar back if that matters. |
 
 Also beyond the plan: `canvas-editor.tsx` was split into `canvas-nodes.tsx`, `selection-bar.tsx` (Task 7) and `add-sheet.tsx` (Task 8); `__mocks__/react-native-worklets.ts` (Task 6, `scheduleOnRN` only) lets Jest run the editor's gesture callbacks.
 
 ## Deferred findings
 
-From the task reviews (minor, not fixed):
-- T2: the rating item's height is a literal; no test pins the tilt rule; an extra GAP when an entry has no photos; Task 2's tests were written after the code (no RED run).
-- T4: the aspect test can't tell a real 4:3 photo from the 4:3 fallback; no `isFinite` guards on `setTransform` / `moveFrame` / `resizeFrame`; `showHidden` on an unknown entry still notifies; `addPhoto` doesn't check the media is pending; R6 is growth-only (a frame that shrinks leaves a gap), accepted.
-- T5: `CanvasPage` relies on `load`'s z order and doesn't sort; a duplicate key in the `renderItem` fragment; the crop test reads `children[0]`; the comment "below" should say "at or below" (`canvas-item-view.tsx`); a `PixelRatio` spy isn't restored in a `finally`; no RED captured.
+From the task reviews (minor, not fixed; triaged by the final review):
+- T2: the rating item's height is a literal (`font × 1.35 + 0.03`; it scales with a pinch, and since I1 the stars are sized from `font` inside it, so it is left as is); no test pins the tilt rule; an extra GAP when an entry has no photos; Task 2's tests were written after the code (no RED run).
+- T4: the aspect test can't tell a real 4:3 photo from the 4:3 fallback; no `isFinite` guards on `setTransform` / `moveFrame` / `resizeFrame` (inputs come from gestures and TalkBack with a positive width; a NaN would hit `NOT NULL` and reject); `showHidden` on an unknown entry still notifies (one harmless reload); `addPhoto` doesn't check the media is pending (see "Must do at the start of Plan 7b"); R6 is growth-only (a frame that shrinks leaves a gap), accepted; a "compact page" action could come later.
+- T5: `CanvasPage` relies on `load`'s z order and doesn't sort; a duplicate key in the `renderItem` fragment; the crop test reads `children[0]`; no RED captured. (The "at or below" comment and the `PixelRatio` spy's `finally` were fixed in `c21cb55`.)
 - T6: the live offset can flash when an item is reselected while a write is pending; array field labels; the "pan does nothing" test is weak; the worklets mock's comment.
 - T7: `select()` after an async add doesn't re-check that the item still exists.
 - T8: `setView` failing leaves the optimistic toggle state.
 - T9: `frame-screen.tsx` imports `ENTRY_MISSING_COPY` from the detail screen; import order; no double-tap guard on "Open the day's canvas" / "Switch whole day to canvas".
+- T9: the frame test lacked an outside-note case. **Closed** by `e090974`: `canvas-page.test.tsx` checks that the frame view leaves out notes and frames wholly outside the crop.
+- Closed by the final review: T1's `normaliseRotation(-360)` returning −0 (fixed in Task 4); T2→T3's measured height at the same width and the fallback title (done); Task 10's parked #1–#5 (fixed in the fix wave below, or a comment for #5).
+
+From the final review (minor, not fixed):
+- **M3:** a tag shows a bare number ("62", not "62 h" as in the spec's sketch), as Cards do. Goes with Plan 7b's template variation (a field label or a unit).
+- **M4:** if an entry is deleted while `load` is between reading and writing, the plan's frame insert fails the FK (the load rejects and logs) or its linked items land as orphans. Both heal on the next `load`, which the journal's own notify starts at once. Nothing in 7b should assume an item always has a live entry.
 
 From Task 10's device run (see above):
 - **K1:** explore by touch on canvas items, the one-frame jump, and the pinch-start drift need a real phone.
 - **K2:** a drag starts about 10 pt behind the finger (pan activation).
 - **K3:** the frame view cuts the frame's label in half at the top.
-- **K4:** TalkBack stops on the page ScrollView and reads all frame labels there.
+- **K4:** TalkBack stops on the page ScrollView and reads all frame labels there. Cheap fix: `importantForAccessibility="no"` on the label `Text` in `FrameView` (the frame's hit view already says "Frame, <name>").
 
 ## Must do at the start of Plan 7b
 
+- `addPhoto` must check that the media id is pending (not yet committed) before stickers or GIFs add new callers. Passing an entry's photo id today would let `removeDayItem` delete that entry's photo.
 - The + sheet (`screens/add-sheet.tsx`) is the place for stickers, tape, doodles and GIFs. New day items are added like `addText` / `addPhoto`: centred on the visible part of the page, on top, then selected.
 - `journal_canvas_items.kind` and `style` take new values (`sticker`, `tape`, `doodle`, `gif`; variation in `style` JSON) without a migration. Add the kinds to `types.ts`, `CanvasItemView`, `itemLabel` (TalkBack) and the selection bar's Delete.
 - GIFs need a raw-bytes path in the media store: `importImage` converts to JPEG today, which would drop the animation.
