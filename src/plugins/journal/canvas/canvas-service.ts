@@ -8,7 +8,7 @@ import { getJournalService } from "../journal-service";
 import { clampFrame, clampItem, contentBottom, fullyInside, pageHeight } from "./geometry";
 import { planReconcile, type ReconcilePlan } from "./reconcile";
 import { estimateTextHeight, FONT } from "./text-size";
-import type { CanvasDay, CanvasFrame, CanvasItem, ItemKind, ItemStyle, JournalView, Rect, Transform } from "./types";
+import type { CanvasDay, CanvasFrame, CanvasItem, ItemKind, ItemStyle, JournalView, Rect, StickerChoice, Transform } from "./types";
 
 /**
  * All calls run one at a time, loads included. Each mutation is one transaction and notifies subscribers once,
@@ -37,6 +37,11 @@ export interface CanvasService {
   removeDayItem(id: string): Promise<void>;
   /** D6: the rendered height of a text item. Stored (and notified) only when it differs by more than 0.002. */
   reportHeight(id: string, h: number): Promise<void>;
+  /** A sticker centred on `at`, on top. Tilts in -8..8 degrees while variation is on. */
+  addSticker(day: DayKey, s: StickerChoice, at: { x: number; y: number }): Promise<CanvasItem>;
+  /** Whether layouts vary a little (default on). */
+  variation(): Promise<boolean>;
+  setVariation(on: boolean): Promise<void>;
   view(): Promise<JournalView>;
   setView(v: JournalView): Promise<void>;
   subscribe(listener: () => void): () => void;
@@ -57,6 +62,9 @@ export function carriedBy(frame: Rect, items: CanvasItem[]): string[] {
 
 /** Journal setting holding the chosen view (D8). */
 const VIEW_KEY = "view";
+const VARIATION_KEY = "variation";
+const STICKER_SIZE = 0.18;
+const STICKER_TILT = 8;
 /** Window height / width when the caller doesn't say. */
 const DEFAULT_VIEWPORT_UNITS = 2;
 /** D6: a reported height is stored only when it differs by more than this. */
@@ -130,10 +138,11 @@ const isEmpty = (p: ReconcilePlan) => Object.values(p).every((list: unknown[]) =
 export function createCanvasService(
   ctx: PluginContext,
   lookupType: (id: string) => EntryTypeDefinition | undefined,
-  opts: { now?(): number; randomId?(): string } = {},
+  opts: { now?(): number; randomId?(): string; random?(): number } = {},
 ): CanvasService {
   const now = opts.now ?? Date.now;
   const randomId = opts.randomId ?? (() => Crypto.randomUUID());
+  const random = opts.random ?? Math.random;
   const journal = getJournalService(ctx, lookupType);
   const listeners = new Set<() => void>();
   const notify = () => {
@@ -409,6 +418,25 @@ export function createCanvasService(
         );
       });
     },
+    addSticker(day, s, at) {
+      return serial(async () => {
+        const emoji = s.emoji.trim();
+        const label = s.label.trim();
+        if (emoji === "") throw new CanvasInvalidError("A sticker needs an emoji.");
+        if (label === "") throw new CanvasInvalidError("A sticker needs a name.");
+        const on = (await ctx.settings.get(VARIATION_KEY)) !== "off";
+        const rotation = on ? (random() * 2 - 1) * STICKER_TILT : 0;
+        const style: ItemStyle = s.tier ? { label, tier: s.tier } : { label };
+        return insertDayItem(day, {
+          kind: "sticker",
+          source: s.source,
+          body: emoji,
+          style,
+          ...centred(at, STICKER_SIZE, STICKER_SIZE, null),
+          rotation,
+        });
+      });
+    },
     removeDayItem(id) {
       return serial(async () => {
         const item = await dayItem(id);
@@ -432,6 +460,13 @@ export function createCanvasService(
         await ctx.db.run("UPDATE journal_canvas_items SET h = ?, updated_at = ? WHERE id = ?", [h, now(), id]);
         notify();
       });
+    },
+    async variation() {
+      return (await ctx.settings.get(VARIATION_KEY)) !== "off";
+    },
+    async setVariation(on) {
+      await ctx.settings.set(VARIATION_KEY, on ? "on" : "off");
+      notify();
     },
     async view() {
       return (await ctx.settings.get(VIEW_KEY)) === "canvas" ? "canvas" : "cards";

@@ -12,7 +12,7 @@ import type { CanvasItem, Transform } from "./types";
 
 const DAY = "2026-05-10";
 
-async function setup() {
+async function setup(random?: () => number) {
   const services = createTestServices();
   const host = new PluginHost(ALL_PLUGINS, services);
   await host.start();
@@ -22,7 +22,7 @@ async function setup() {
   let t = 1000;
   const now = () => (t += 10);
   const journal = createJournalService(ctx, lookup, { now, randomId: () => `e-${++n}` });
-  const canvas = createCanvasService(ctx, lookup, { now, randomId: () => `c-${++n}` });
+  const canvas = createCanvasService(ctx, lookup, { now, randomId: () => `c-${++n}`, random });
   const photo = async () => (await services.media.importImage("file:///cache/x.jpg")).id;
   return { services, host, ctx, lookup, journal, canvas, photo };
 }
@@ -153,6 +153,62 @@ describe("CanvasService", () => {
     const b = await journal.create({ day: DAY, typeId: "journal.day", fields: { text: "Two" }, photoIds: [] });
     const day = await canvas.load(DAY);
     expect(day.frames.map((f) => f.createdAt)).toEqual([a.createdAt, b.createdAt]);
+  });
+
+  describe("stickers and variation", () => {
+    const at = { x: 0.5, y: 0.5 };
+    const blossom = { emoji: "🌸", label: "Cherry blossom", source: null };
+
+    it("addSticker centres an 0.18 square on top, selected-ready", async () => {
+      const { canvas, services } = await setup();
+      await insertDayItem(services.db, "low", { x: 0.1, y: 0.1, w: 0.2, h: 0.1, rotation: 0, font: 0.04 }, 5);
+      const s = await canvas.addSticker(DAY, blossom, at);
+      expect(s.kind).toBe("sticker");
+      expect(s.w).toBe(0.18);
+      expect(s.h).toBe(0.18);
+      expect(s.x + s.w / 2).toBeCloseTo(0.5, 9);
+      expect(s.y + s.h / 2).toBeCloseTo(0.5, 9);
+      expect(s.z).toBe(6);
+      expect(s.body).toBe("🌸");
+      expect(s.source).toBeNull();
+      expect(s.style).toEqual({ label: "Cherry blossom" });
+      const stored = byId((await canvas.load(DAY)).items, s.id);
+      expect(stored.style).toEqual({ label: "Cherry blossom" });
+    });
+
+    it("addSticker keeps an achievement id and tier", async () => {
+      const { canvas } = await setup();
+      const s = await canvas.addSticker(DAY, { emoji: "📖", label: "First page", source: "journal.first", tier: "gold" }, at);
+      expect(s.source).toBe("journal.first");
+      expect(s.style).toEqual({ label: "First page", tier: "gold" });
+    });
+
+    it("addSticker tilts in -8..8 with variation on, 0 with it off", async () => {
+      const hi = await setup(() => 1);
+      expect((await hi.canvas.addSticker(DAY, blossom, at)).rotation).toBe(8);
+      const lo = await setup(() => 0);
+      expect((await lo.canvas.addSticker(DAY, blossom, at)).rotation).toBe(-8);
+      await lo.canvas.setVariation(false);
+      expect((await lo.canvas.addSticker(DAY, blossom, at)).rotation).toBe(0);
+    });
+
+    it("addSticker refuses a blank emoji or label", async () => {
+      const { canvas } = await setup();
+      await expect(canvas.addSticker(DAY, { ...blossom, emoji: "  " }, at)).rejects.toBeInstanceOf(CanvasInvalidError);
+      await expect(canvas.addSticker(DAY, { ...blossom, label: "" }, at)).rejects.toBeInstanceOf(CanvasInvalidError);
+    });
+
+    it("variation defaults on; setVariation(false) notifies and persists", async () => {
+      const { canvas } = await setup();
+      expect(await canvas.variation()).toBe(true);
+      const listener = jest.fn();
+      canvas.subscribe(listener);
+      await canvas.setVariation(false);
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(await canvas.variation()).toBe(false);
+      await canvas.setVariation(true);
+      expect(await canvas.variation()).toBe(true);
+    });
   });
 
   describe("mutations", () => {

@@ -46,6 +46,16 @@ export function itemLabel(item: CanvasItem, entry: JournalEntry | undefined, typ
       const name = entry ? typeName(entry.typeId) : undefined;
       return name ? `Photo, ${name}` : "Photo";
     }
+    case "sticker": {
+      const label = item.style.label ?? "";
+      return item.style.tier ? `Sticker, ${label} (${item.style.tier})` : `Sticker, ${label}`;
+    }
+    case "tape":
+      return "Washi tape";
+    case "doodle":
+      return "Doodle";
+    case "gif":
+      return "GIF";
     case "links":
       if (!entry || entry.links.length === 0) return null;
       return `Links: ${entry.links.map((l) => l.label).join(", ")}`;
