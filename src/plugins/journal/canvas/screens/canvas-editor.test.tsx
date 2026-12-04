@@ -720,6 +720,30 @@ describe("CanvasEditor", () => {
       expect(load).toHaveBeenCalled();
     });
 
+    it("a failed setVariation rolls the switch back", async () => {
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+      const { canvas, show } = await setup();
+      await show();
+      await press("Add to the page");
+      await waitFor(() => expect(screen.getByLabelText("Vary layouts a little").props.value).toBe(true));
+      jest.spyOn(canvas, "setVariation").mockRejectedValue(new Error("db"));
+      await fireEvent(screen.getByLabelText("Vary layouts a little"), "valueChange", false);
+      await waitFor(() => expect(screen.getByLabelText("Vary layouts a little").props.value).toBe(true));
+      expect(warn).toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    it("a toggle before the first read isn't overwritten", async () => {
+      const { canvas, show } = await setup();
+      let release!: (on: boolean) => void;
+      jest.spyOn(canvas, "variation").mockReturnValue(new Promise<boolean>((r) => (release = r)));
+      await show();
+      await press("Add to the page");
+      await fireEvent(await screen.findByLabelText("Vary layouts a little"), "valueChange", false);
+      await act(async () => release(true));
+      expect(screen.getByLabelText("Vary layouts a little").props.value).toBe(false);
+    });
+
     describe("GIF row", () => {
       const gifBytes = () => {
         const b = new Uint8Array(64);
