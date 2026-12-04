@@ -1,6 +1,8 @@
 import { Text, View } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 import Svg, { Defs, Path, Pattern, Rect as SvgRect } from "react-native-svg";
 
+import { MediaImage } from "@/core/media/media-image";
 import { useTheme } from "@/theme/use-theme";
 import { tapePath } from "../tape-path";
 import type { CanvasItem } from "../types";
@@ -91,6 +93,34 @@ export function TapeView({ item, widthPx }: { item: CanvasItem; widthPx: number 
         <Path d={d} fill={colors.canvas.tape[name]} opacity={TAPE_OPACITY} />
         <Path d={d} fill={`url(#${patternId})`} opacity={STRIPE_OPACITY} />
       </Svg>
+    </View>
+  );
+}
+
+/**
+ * A GIF from its row alone. It loads the animated `full` only while `animate` is on and reduced motion is
+ * off (expo-image autoplays an animated image by default); otherwise the still `thumb`.
+ */
+export function GifView({ item, widthPx, animate }: { item: CanvasItem; widthPx: number; animate: boolean }) {
+  const reduced = useReducedMotion();
+  if (!item.source) return null;
+  return (
+    <View
+      testID={`canvas-item-${item.id}`}
+      style={{
+        position: "absolute",
+        left: item.x * widthPx,
+        top: item.y * widthPx,
+        width: item.w * widthPx,
+        height: item.h * widthPx,
+        transform: [{ rotate: `${item.rotation}deg` }],
+      }}
+    >
+      <MediaImage
+        id={item.source}
+        size={animate && !reduced ? "full" : "thumb"}
+        style={{ width: "100%", height: "100%", aspectRatio: undefined }}
+      />
     </View>
   );
 }

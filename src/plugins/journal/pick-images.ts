@@ -16,3 +16,13 @@ export async function pickImages(limit: number): Promise<string[]> {
   // Some Android pickers ignore selectionLimit.
   return result.assets.map((a) => a.uri).slice(0, limit);
 }
+
+/**
+ * Opens the picker for one GIF and returns its uri (null on cancel). The legacy picker lets an animated
+ * file through untouched; the store checks the bytes, so a still picked by mistake is told apart there.
+ */
+export async function pickGif(): Promise<string | null> {
+  const result = await launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 1, legacy: true });
+  if (result.canceled) return null;
+  return result.assets[0]?.uri ?? null;
+}

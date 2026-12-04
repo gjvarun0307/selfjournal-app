@@ -34,7 +34,9 @@ export interface CanvasService {
   editText(id: string, body: string): Promise<void>;
   /** A day photo centred on `at`, on top; commits the (pending) media in the same transaction. */
   addPhoto(day: DayKey, mediaId: string, at: { x: number; y: number }): Promise<CanvasItem>;
-  /** Day items only. A day photo's media is removed after the delete commits. */
+  /** A day GIF centred on `at`, on top; commits the (pending) media in the same transaction. */
+  addGif(day: DayKey, mediaId: string, at: { x: number; y: number }): Promise<CanvasItem>;
+  /** Day items only. A day photo's or GIF's media is removed after the delete commits. */
   removeDayItem(id: string): Promise<void>;
   /** D6: the rendered height of a text item. Stored (and notified) only when it differs by more than 0.002. */
   reportHeight(id: string, h: number): Promise<void>;
@@ -78,6 +80,7 @@ const HEIGHT_EPS = 0.002;
 const TEXT_W = 0.5;
 const PHOTO_W = 0.45;
 const DEFAULT_ASPECT = 4 / 3;
+const GIF_W = 0.45;
 
 interface FrameRow {
   entry_id: string;
@@ -424,6 +427,19 @@ export function createCanvasService(
         );
       });
     },
+    addGif(day, mediaId, at) {
+      return serial(async () => {
+        const info = await ctx.media.info(mediaId);
+        if (!info) throw new CanvasInvalidError(`GIF "${mediaId}" not found.`);
+        if (!(await ctx.media.isPending(mediaId))) throw new CanvasInvalidError(`GIF "${mediaId}" is already in use.`);
+        const aspect = info.width > 0 && info.height > 0 ? info.width / info.height : DEFAULT_ASPECT;
+        return insertDayItem(
+          day,
+          { kind: "gif", source: mediaId, body: null, style: {}, ...centred(at, GIF_W, GIF_W / aspect, null) },
+          (tx) => ctx.media.commit(tx, [mediaId]),
+        );
+      });
+    },
     addSticker(day, s, at) {
       return serial(async () => {
         const emoji = s.emoji.trim();
@@ -465,9 +481,9 @@ export function createCanvasService(
           await tx.run("DELETE FROM journal_canvas_items WHERE id = ?", [id]);
         });
         try {
-          if (item.kind === "photo_day" && item.source) await ctx.media.remove([item.source]);
+          if ((item.kind === "photo_day" || item.kind === "gif") && item.source) await ctx.media.remove([item.source]);
         } catch (e) {
-          console.warn("[Journal] could not remove a canvas photo", e);
+          console.warn("[Journal] could not remove a canvas photo or GIF", e);
         } finally {
           notify();
         }

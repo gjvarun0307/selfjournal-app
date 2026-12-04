@@ -15,12 +15,13 @@ import { scheduleOnRN } from "react-native-worklets";
 
 import { useHost, useMedia } from "@/core/app-provider";
 import type { DayKey } from "@/core/days/days";
+import { MediaNotGifError, MediaTooLargeError } from "@/core/media/types";
 import { sheetBehindProps } from "@/core/ui/sheet";
 import { useChanged } from "@/core/ui/use-changed";
 import { useAppLock } from "@/screens/lock";
 import type { TapeColor } from "@/theme/tokens";
 import { useTheme } from "@/theme/use-theme";
-import { pickImages } from "../../pick-images";
+import { pickGif, pickImages } from "../../pick-images";
 import { carriedBy } from "../canvas-service";
 import { applyPinch, itemAt } from "../geometry";
 import type { CanvasItem, StickerChoice, Transform } from "../types";
@@ -34,6 +35,8 @@ import { StickerTray } from "./sticker-tray";
 import { TapePicker } from "./tape-picker";
 
 const PHOTO_FAILED_COPY = "Photos couldn't be opened just now.";
+export const GIF_NOT_GIF_COPY = "That file isn't a GIF. Use Photo for still pictures.";
+export const GIF_TOO_BIG_COPY = "That GIF is too big for the page (8 MB at most).";
 export const EMPTY_CANVAS_COPY = "A blank page. Add an entry, a note or a photo.";
 
 type Selection = { kind: "item"; id: string } | { kind: "frame"; entryId: string } | null;
@@ -108,6 +111,13 @@ export function CanvasEditor({ day }: { day: DayKey }) {
   // The visible part of the page, for placing new day items: the scroll offset and the viewport height, in px.
   const scrollY = useRef(0);
   const viewportPx = useRef(0);
+  // The same window in page units, for GIFs; set on layout and when a scroll ends, never per frame.
+  const [visible, setVisible] = useState<{ top: number; bottom: number } | undefined>(undefined);
+  const updateVisible = () => {
+    const top = scrollY.current / width;
+    const bottom = top + (viewportPx.current || height) / width;
+    setVisible((v) => (v && v.top === top && v.bottom === bottom ? v : { top, bottom }));
+  };
   const centre = () => ({ x: 0.5, y: (scrollY.current + (viewportPx.current || height) / 2) / width });
 
   // Writes in flight. While one is, a reload (from anything else) keeps the live offset; the reload the
@@ -317,6 +327,30 @@ export function CanvasEditor({ day }: { day: DayKey }) {
       })(),
     );
   };
+  const addGif = () => {
+    setAdding(false);
+    setPhotoNote(null);
+    const at = centre();
+    run(
+      (async () => {
+        try {
+          const uri = await pickGif();
+          if (!uri) return;
+          const record = await media.importGif(uri);
+          try {
+            const added = await canvas.addGif(day, record.id, at);
+            select({ kind: "item", id: added.id });
+          } catch (e) {
+            await media.remove([record.id]).catch(() => undefined);
+            throw e;
+          }
+        } catch (e) {
+          console.warn("[Journal] could not add a GIF", e);
+          setPhotoNote(e instanceof MediaNotGifError ? GIF_NOT_GIF_COPY : e instanceof MediaTooLargeError ? GIF_TOO_BIG_COPY : PHOTO_FAILED_COPY);
+        }
+      })(),
+    );
+  };
   const addSticker = (s: StickerChoice) => {
     setStickers(false);
     run(canvas.addSticker(day, s, centre()).then((added) => select({ kind: "item", id: added.id })));
@@ -349,7 +383,10 @@ export function CanvasEditor({ day }: { day: DayKey }) {
           }}
           onLayout={(e) => {
             viewportPx.current = e.nativeEvent.layout.height;
+            updateVisible();
           }}
+          onScrollEndDrag={updateVisible}
+          onMomentumScrollEnd={updateVisible}
         >
           <GestureDetector gesture={twoFingers}>
             <View collapsable={false}>
@@ -358,6 +395,7 @@ export function CanvasEditor({ day }: { day: DayKey }) {
                   <CanvasPage
                     day={loaded}
                     widthPx={width}
+                    visible={visible}
                     onTextHeight={(id, h) => {
                       canvas.reportHeight(id, h).catch((e) => console.warn("[Journal] could not store a height", e));
                     }}
@@ -464,6 +502,7 @@ export function CanvasEditor({ day }: { day: DayKey }) {
           setNote({ id: null, body: "" });
         }}
         onPhoto={addPhoto}
+        onGif={addGif}
         onSticker={() => {
           setAdding(false);
           setStickers(true);

@@ -27,6 +27,22 @@ async function setup(random?: () => number) {
   return { services, host, ctx, lookup, journal, canvas, photo };
 }
 
+function gifBytes(w: number, h: number): Uint8Array {
+  const b = new Uint8Array(64);
+  b.set(Buffer.from("GIF89a"), 0);
+  b[6] = w & 0xff;
+  b[7] = w >> 8;
+  b[8] = h & 0xff;
+  b[9] = h >> 8;
+  return b;
+}
+/** Imports a GIF of the given header size into the test media store; pending until committed. */
+async function importGif(services: { media: unknown }, w: number, h: number): Promise<string> {
+  const media = services.media as import("@/core/media/test-media").TestMedia;
+  media.prep.sources.set("file:///cache/g.gif", gifBytes(w, h));
+  return (await media.importGif("file:///cache/g.gif")).id;
+}
+
 const LONG = "A note that keeps going and wraps over a good number of lines on the page. ".repeat(4);
 
 /** A day item written straight to the table, so it starts untouched at an exact spot. */
@@ -374,6 +390,42 @@ describe("CanvasService", () => {
       await expect(canvas.addPhoto(DAY, m, { x: 0.5, y: 1 })).rejects.toBeInstanceOf(CanvasInvalidError);
       expect(await services.media.info(m)).not.toBeNull();
       expect((await canvas.load(DAY)).items.map((i) => i.id)).toEqual([note.id]);
+    });
+
+    it("addGif commits the media and places a 0.45-wide item with the GIF's aspect", async () => {
+      const { services, canvas, note, day } = await withNote();
+      const m = await importGif(services, 200, 100);
+      const added = await canvas.addGif(DAY, m, { x: 0.5, y: 1 });
+      expect(await services.db.all("SELECT id FROM media WHERE pending = 1")).toEqual([]);
+      expect(added).toMatchObject({ kind: "gif", source: m, entryId: null, w: 0.45, style: {} });
+      expect(added.h).toBeCloseTo(0.45 / 2, 9);
+      expect(added.z).toBe(Math.max(...day.items.map((i) => i.z)) + 1);
+      expect((await canvas.load(DAY)).items.map((i) => i.id).sort()).toEqual([note.id, added.id].sort());
+    });
+
+    it("addGif falls back to the default aspect when the header size is 0", async () => {
+      const { services, canvas } = await withNote();
+      const added = await canvas.addGif(DAY, await importGif(services, 0, 0), { x: 0.5, y: 1 });
+      expect(added.h).toBeCloseTo(0.45 * (3 / 4), 9);
+    });
+
+    it("addGif refuses committed media", async () => {
+      const { services, canvas, note } = await withNote();
+      const m = await importGif(services, 200, 100);
+      await services.db.transaction(async (tx) => services.media.commit(tx, [m]));
+      await expect(canvas.addGif(DAY, m, { x: 0.5, y: 1 })).rejects.toBeInstanceOf(CanvasInvalidError);
+      expect(await services.media.info(m)).not.toBeNull();
+      expect((await canvas.load(DAY)).items.map((i) => i.id)).toEqual([note.id]);
+    });
+
+    it("removeDayItem of a gif removes its media after commit", async () => {
+      const { services, canvas } = await withNote();
+      const m = await importGif(services, 200, 100);
+      const added = await canvas.addGif(DAY, m, { x: 0.5, y: 1 });
+      const remove = jest.spyOn(services.media, "remove");
+      await canvas.removeDayItem(added.id);
+      expect(remove).toHaveBeenCalledWith([m]);
+      expect(await services.media.info(m)).toBeNull();
     });
 
     it("removeDayItem logs a media failure instead of throwing", async () => {

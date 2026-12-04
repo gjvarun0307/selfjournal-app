@@ -7,7 +7,7 @@ import { LinkChips } from "../../screens/link-chip";
 import { Rating, starSizeToFit } from "../../screens/rating";
 import { FONT } from "../text-size";
 import type { CanvasItem } from "../types";
-import { StickerView, TapeView } from "./decor-views";
+import { GifView, StickerView, TapeView } from "./decor-views";
 
 /** The stored value of a field item as text, or null when the field is empty. */
 function fieldText(entry: JournalEntry | undefined, source: string | null): string | null {
@@ -29,11 +29,14 @@ export function CanvasItemView({
   entry,
   widthPx,
   onTextHeight,
+  animate = true,
 }: {
   item: CanvasItem;
   entry?: JournalEntry;
   widthPx: number;
   onTextHeight?: (id: string, h: number) => void;
+  /** Whether a GIF may play; off, it shows its still. */
+  animate?: boolean;
 }) {
   const { colors, radius } = useTheme();
   const pad = 0.02 * widthPx;
@@ -125,8 +128,9 @@ export function CanvasItemView({
       return <StickerView item={item} widthPx={widthPx} />;
     case "tape":
       return <TapeView item={item} widthPx={widthPx} />;
-    case "doodle":
     case "gif":
+      return <GifView item={item} widthPx={widthPx} animate={animate} />;
+    case "doodle":
       return null;
     case "links":
       if (!entry || entry.links.length === 0) return null;

@@ -3,7 +3,17 @@ import { StyleSheet } from "react-native";
 
 import { tokens } from "@/theme/tokens";
 import type { CanvasItem } from "../types";
-import { StickerView, TapeView } from "./decor-views";
+import { GifView, StickerView, TapeView } from "./decor-views";
+
+let mockReduced = false;
+jest.mock("react-native-reanimated", () => ({ useReducedMotion: () => mockReduced }));
+const mockSizes: string[] = [];
+jest.mock("@/core/media/media-image", () => ({
+  MediaImage: ({ id, size }: { id: string; size: string }) => {
+    mockSizes.push(`${id}:${size}`);
+    return null;
+  },
+}));
 
 const row = (style: CanvasItem["style"]): CanvasItem => ({
   id: "s1",
@@ -45,5 +55,29 @@ describe("TapeView", () => {
     const box = StyleSheet.flatten(screen.getByTestId("canvas-item-t1").props.style);
     expect(box.width).toBeCloseTo(144, 6);
     expect(box.transform).toEqual([{ rotate: "-7deg" }]);
+  });
+});
+
+describe("GifView", () => {
+  const gif = { ...row({}), id: "g1", kind: "gif" as const, source: "m1", body: null };
+  beforeEach(() => {
+    mockReduced = false;
+    mockSizes.length = 0;
+  });
+
+  it("GifView loads full when animating", async () => {
+    await render(<GifView item={gif} widthPx={400} animate />);
+    expect(mockSizes).toEqual(["m1:full"]);
+  });
+
+  it("GifView loads thumb when reduce motion is on", async () => {
+    mockReduced = true;
+    await render(<GifView item={gif} widthPx={400} animate />);
+    expect(mockSizes).toEqual(["m1:thumb"]);
+  });
+
+  it("GifView loads thumb when not animate", async () => {
+    await render(<GifView item={gif} widthPx={400} animate={false} />);
+    expect(mockSizes).toEqual(["m1:thumb"]);
   });
 });

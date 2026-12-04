@@ -303,4 +303,33 @@ describe("CanvasPage", () => {
       ratio.mockRestore();
     }
   });
+
+  it("only GIFs overlapping `visible` animate", async () => {
+    const { day, show } = await gameDay();
+    const gif = (id: string, y: number): CanvasItem => ({
+      ...day.items.find((i) => i.kind === "photo")!,
+      id,
+      kind: "gif",
+      source: "m-gif",
+      style: {},
+      x: 0.1,
+      y,
+      w: 0.4,
+      h: 0.3,
+    });
+    const near = { ...day, items: [gif("near", 0.2)] };
+    const far = { ...day, items: [gif("far", 2)] };
+    const visible = { top: 0, bottom: 1 };
+    mockSizes.length = 0;
+    const view = await show(near, { visible });
+    expect(new Set(mockSizes)).toEqual(new Set(["full"]));
+    await view.unmount();
+    mockSizes.length = 0;
+    const view2 = await show(far, { visible });
+    expect(new Set(mockSizes)).toEqual(new Set(["thumb"]));
+    await view2.unmount();
+    mockSizes.length = 0;
+    await show(far); // no window given: animates
+    expect(new Set(mockSizes)).toEqual(new Set(["full"]));
+  });
 });
