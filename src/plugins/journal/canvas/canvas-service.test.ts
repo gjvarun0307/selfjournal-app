@@ -192,6 +192,24 @@ describe("CanvasService", () => {
       expect((await lo.canvas.addSticker(DAY, blossom, at)).rotation).toBe(0);
     });
 
+    it("addTape stores the colour name, 0.36 × 0.065, tilt in -12…12 (0 with variation off)", async () => {
+      const hi = await setup(() => 1);
+      const t = await hi.canvas.addTape(DAY, "sage", at);
+      expect(t).toMatchObject({ kind: "tape", body: null, source: null, w: 0.36, h: 0.065, rotation: 12 });
+      expect(t.style).toEqual({ tape: "sage" });
+      expect(byId((await hi.canvas.load(DAY)).items, t.id).style).toEqual({ tape: "sage" });
+      expect(t.x + t.w / 2).toBeCloseTo(0.5, 9);
+      const lo = await setup(() => 0);
+      expect((await lo.canvas.addTape(DAY, "rose", at)).rotation).toBe(-12);
+      await lo.canvas.setVariation(false);
+      expect((await lo.canvas.addTape(DAY, "rose", at)).rotation).toBe(0);
+    });
+
+    it("addTape refuses an unknown colour", async () => {
+      const { canvas } = await setup();
+      await expect(canvas.addTape(DAY, "red" as never, at)).rejects.toBeInstanceOf(CanvasInvalidError);
+    });
+
     it("addSticker refuses a blank emoji or label", async () => {
       const { canvas } = await setup();
       await expect(canvas.addSticker(DAY, { ...blossom, emoji: "  " }, at)).rejects.toBeInstanceOf(CanvasInvalidError);

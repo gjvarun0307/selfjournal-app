@@ -738,6 +738,22 @@ describe("CanvasEditor", () => {
       expect(screen.queryByLabelText("Achievements")).toBeNull();
     });
 
+    it("+ → Washi tape opens the picker; a pick adds tape at the centre, selected", async () => {
+      const { canvas, show } = await setup();
+      await show();
+      await press("Add to the page");
+      await press("Washi tape");
+      expect(screen.queryByLabelText("Text note")).toBeNull();
+      await press("Washi tape, sage");
+      await waitFor(() =>
+        expect(screen.getAllByLabelText("Washi tape, sage").some((n) => n.props.accessibilityState?.selected)).toBe(true),
+      );
+      const { items } = await canvas.load(DAY);
+      expect(items).toHaveLength(1);
+      expect(items[0]).toMatchObject({ kind: "tape", style: { tape: "sage" }, entryId: null });
+      expect(items[0].x + items[0].w / 2).toBeCloseTo(0.5, 6);
+    });
+
     it("lock closes the sticker tray", async () => {
       const { show, tree } = await setup();
       await show();

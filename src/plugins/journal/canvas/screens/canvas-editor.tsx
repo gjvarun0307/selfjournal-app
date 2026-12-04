@@ -18,6 +18,7 @@ import type { DayKey } from "@/core/days/days";
 import { sheetBehindProps } from "@/core/ui/sheet";
 import { useChanged } from "@/core/ui/use-changed";
 import { useAppLock } from "@/screens/lock";
+import type { TapeColor } from "@/theme/tokens";
 import { useTheme } from "@/theme/use-theme";
 import { pickImages } from "../../pick-images";
 import { carriedBy } from "../canvas-service";
@@ -30,6 +31,7 @@ import { FrameNode, FrameSurface, itemLabel, ItemNode, resetLive, TAP_MAX_DISTAN
 import { NoteSheet } from "./note-sheet";
 import { SelectionBar } from "./selection-bar";
 import { StickerTray } from "./sticker-tray";
+import { TapePicker } from "./tape-picker";
 
 const PHOTO_FAILED_COPY = "Photos couldn't be opened just now.";
 export const EMPTY_CANVAS_COPY = "A blank page. Add an entry, a note or a photo.";
@@ -68,6 +70,7 @@ export function CanvasEditor({ day }: { day: DayKey }) {
   const [adding, setAdding] = useState(false);
   const [note, setNote] = useState<NoteDraft>(null);
   const [stickers, setStickers] = useState(false);
+  const [tapes, setTapes] = useState(false);
   const [photoNote, setPhotoNote] = useState<string | null>(null);
   // Two fingers are pinching or twisting; `twistRound` counts locks and day changes (see `twist` below).
   const [twisting, setTwisting] = useState(false);
@@ -80,6 +83,7 @@ export function CanvasEditor({ day }: { day: DayKey }) {
     setAdding(false);
     setNote(null);
     setStickers(false);
+    setTapes(false);
     setPhotoNote(null);
     setTwisting(false);
     setTwistRound((r) => r + 1);
@@ -317,6 +321,10 @@ export function CanvasEditor({ day }: { day: DayKey }) {
     setStickers(false);
     run(canvas.addSticker(day, s, centre()).then((added) => select({ kind: "item", id: added.id })));
   };
+  const addTape = (c: TapeColor) => {
+    setTapes(false);
+    run(canvas.addTape(day, c, centre()).then((added) => select({ kind: "item", id: added.id })));
+  };
   const saveNote = (body: string) => {
     setNote(null);
     if (note?.id) return run(canvas.editText(note.id, body));
@@ -327,7 +335,7 @@ export function CanvasEditor({ day }: { day: DayKey }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas.paper }}>
-      <View style={{ flex: 1 }} {...sheetBehindProps(adding || note !== null || stickers)}>
+      <View style={{ flex: 1 }} {...sheetBehindProps(adding || note !== null || stickers || tapes)}>
         <ScrollView
           testID="canvas-scroll"
           style={{ flex: 1 }}
@@ -433,7 +441,7 @@ export function CanvasEditor({ day }: { day: DayKey }) {
         <AddButton onPress={() => setAdding(true)} />
       </View>
       {item || frame ? (
-        <View {...sheetBehindProps(adding || note !== null || stickers)}>
+        <View {...sheetBehindProps(adding || note !== null || stickers || tapes)}>
           <SelectionBar
             day={loaded}
             item={item}
@@ -460,8 +468,13 @@ export function CanvasEditor({ day }: { day: DayKey }) {
           setAdding(false);
           setStickers(true);
         }}
+        onTape={() => {
+          setAdding(false);
+          setTapes(true);
+        }}
       />
       <StickerTray visible={stickers} day={day} onPick={addSticker} onClose={() => setStickers(false)} />
+      <TapePicker visible={tapes} onPick={addTape} onClose={() => setTapes(false)} />
       <NoteSheet visible={note !== null} initial={note?.body} onSave={saveNote} onClose={() => setNote(null)} />
     </View>
   );

@@ -268,7 +268,7 @@ describe("CanvasPage", () => {
     const { day, show } = await gameDay();
     await show(day);
     await screen.findByText("A note about today");
-    const allowed = new Set<string>(Object.values(tokens.light).flatMap((v) => (typeof v === "string" ? [v] : Object.values(v))));
+    const allowed = new Set<string>(Object.values(tokens.light).flatMap((v) => (typeof v === "string" ? [v] : Object.values(v).flatMap((x) => (typeof x === "string" ? [x] : Object.values(x))))));
     const bad: string[] = [];
     const walk = (n: unknown) => {
       if (!n || typeof n !== "object") return;

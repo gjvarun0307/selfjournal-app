@@ -23,7 +23,7 @@ export type ColorTokens = {
   /** Muted trophy tier colours, for a tier's dot only (text stays `text`/`textMuted` for contrast). */
   tiers: Record<Tier, string>;
   /** Journal canvas page: paper, grid dots, frame outline, photo mat, ink for text on paper. */
-  canvas: { paper: string; dot: string; frameLine: string; mat: string; ink: string };
+  canvas: { paper: string; dot: string; frameLine: string; mat: string; ink: string; tape: Record<TapeColor, string> };
 };
 
 // Warm paper / ink palettes. Deliberately no red "danger" colour.
@@ -53,7 +53,7 @@ const light: ColorTokens = {
     gold: "#B8932E",
     platinum: "#7A8FA8",
   },
-  canvas: { paper: "#F4ECD8", dot: "#E3D8BF", frameLine: "#B9A98A", mat: "#FFFFFF", ink: "#3A2F22" },
+  canvas: { paper: "#F4ECD8", dot: "#E3D8BF", frameLine: "#B9A98A", mat: "#FFFFFF", ink: "#3A2F22", tape: { rose: "#F0B8C4", sage: "#B5CDB0", sky: "#A9CBE3", butter: "#F2DE9A", lilac: "#CDBBE3", kraft: "#CDB08A" } },
 };
 
 const dark: ColorTokens = {
@@ -82,7 +82,7 @@ const dark: ColorTokens = {
     gold: "#E2C25E",
     platinum: "#AEC0D8",
   },
-  canvas: { paper: "#2A251D", dot: "#3A3328", frameLine: "#6E6250", mat: "#EDE6D8", ink: "#F1EAD9" },
+  canvas: { paper: "#2A251D", dot: "#3A3328", frameLine: "#6E6250", mat: "#EDE6D8", ink: "#F1EAD9", tape: { rose: "#C98499", sage: "#7FA079", sky: "#6E9CBF", butter: "#C9AE5E", lilac: "#9F86C0", kraft: "#A8875C" } },
 };
 
 export const tokens = {

@@ -13,7 +13,7 @@ describe("itemLabel", () => {
     expect(label(sticker({ label: "First page", tier: "gold" }))).toBe("Sticker, First page (gold)");
   });
   it("gives the other new kinds fixed labels", () => {
-    expect(label({ ...sticker({}), kind: "tape" })).toBe("Washi tape");
+    expect(label({ ...sticker({ tape: "sage" }), kind: "tape" })).toBe("Washi tape, sage");
     expect(label({ ...sticker({}), kind: "doodle" })).toBe("Doodle");
     expect(label({ ...sticker({}), kind: "gif" })).toBe("GIF");
   });

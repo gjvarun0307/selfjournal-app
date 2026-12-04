@@ -7,7 +7,7 @@ import { LinkChips } from "../../screens/link-chip";
 import { Rating, starSizeToFit } from "../../screens/rating";
 import { FONT } from "../text-size";
 import type { CanvasItem } from "../types";
-import { StickerView } from "./decor-views";
+import { StickerView, TapeView } from "./decor-views";
 
 /** The stored value of a field item as text, or null when the field is empty. */
 function fieldText(entry: JournalEntry | undefined, source: string | null): string | null {
@@ -124,6 +124,7 @@ export function CanvasItemView({
     case "sticker":
       return <StickerView item={item} widthPx={widthPx} />;
     case "tape":
+      return <TapeView item={item} widthPx={widthPx} />;
     case "doodle":
     case "gif":
       return null;
