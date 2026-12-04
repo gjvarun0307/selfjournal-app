@@ -8,6 +8,7 @@ import type { MediaStore } from "@/core/media/types";
 import type { ReminderSetting } from "@/core/notifications/reminder-setting";
 import type { ComponentType } from "react";
 import type { RewardSource, RewardsContribution } from "@/core/rewards/types";
+import type { StickerContribution, StickerSource } from "@/core/stickers/types";
 import type { LifeStatsContribution, LifeStatsSource } from "@/core/lifestats/types";
 import type { TabRoute } from "./tab-routes";
 
@@ -31,6 +32,8 @@ export interface PluginDirectory {
   rewardSources(): RewardSource[];
   /** Every plugin with `lifeStats`, in plugin order, with `enabled`. */
   lifeStatsSources(): LifeStatsSource[];
+  /** Every plugin with `stickers`, in plugin order, with `enabled`. */
+  stickerSources(): StickerSource[];
   /** Called once start has activated every enabled plugin, and after any plugin is turned on or off. */
   subscribe(listener: () => void): () => void;
 }
@@ -76,6 +79,8 @@ export interface PluginDefinition {
   rewards?: RewardsContribution;
   /** Stat actions Life stats can turn into points. Ids must be `<pluginId>.<name>`. */
   lifeStats?: LifeStatsContribution;
+  /** Stickers for the Journal canvas tray. */
+  stickers?: StickerContribution;
   /** A section on the Me screen while the plugin is on; sorted by `order`. */
   meSection?: { order: number; component: ComponentType };
   /** Rendered above the app (inside the lock gate) while the plugin is on. */

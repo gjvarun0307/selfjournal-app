@@ -12,11 +12,14 @@ import {
 import Animated, { Easing, FadeIn, FadeOut, SlideInUp, SlideOutUp, useReducedMotion } from "react-native-reanimated";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 
+import { useEnabledPlugins } from "@/core/app-provider";
 import { useAppLock } from "@/screens/lock";
 import { useTheme } from "@/theme/use-theme";
 
 import { toBanners, type Banner } from "../banners";
 import { useGamification } from "../use-gamification";
+
+const STICKER_LINE = "Added to your sticker tray.";
 
 /** How long each banner stays before it leaves on its own. */
 export const BANNER_VISIBLE_MS = 4000;
@@ -60,6 +63,7 @@ export function UnlockBanner() {
   const topInset = useContext(SafeAreaInsetsContext)?.top ?? 0;
   const [queue, setQueue] = useState<Queued[]>([]);
   const showing = queue.length > 0;
+  const journalOn = useEnabledPlugins().includes("journal");
   const active = useAppActive();
 
   useEffect(() => {
@@ -115,6 +119,7 @@ export function UnlockBanner() {
         <BannerCard
           key={current.id}
           text={bannerText(current.banner)}
+          extra={journalOn && current.banner.kind !== "level" ? STICKER_LINE : undefined}
           hint={current.banner.kind === "level" ? "Opens Me" : "Opens the trophy case"}
           onOpen={() => {
             dismiss(current.id);
@@ -129,11 +134,14 @@ export function UnlockBanner() {
 
 function BannerCard({
   text,
+  extra,
   hint,
   onOpen,
   onDismiss,
 }: {
   text: string;
+  /** A muted second line. */
+  extra?: string;
   hint: string;
   onOpen: () => void;
   onDismiss: () => void;
@@ -175,7 +183,7 @@ function BannerCard({
         <View
           accessible
           accessibilityRole="button"
-          accessibilityLabel={text}
+          accessibilityLabel={extra ? `${text}. ${extra}` : text}
           accessibilityHint={hint}
           // TalkBack's double tap is the "activate" action; it opens the banner like a tap.
           accessibilityActions={[{ name: "activate" }]}
@@ -195,7 +203,10 @@ function BannerCard({
             backgroundColor: colors.surface,
           }}
         >
-          <Text style={{ color: colors.text, fontSize: font.body, fontWeight: "600" }}>{text}</Text>
+          <View style={{ flexShrink: 1 }}>
+            <Text style={{ color: colors.text, fontSize: font.body, fontWeight: "600" }}>{text}</Text>
+            {extra ? <Text style={{ color: colors.textMuted, fontSize: font.small }}>{extra}</Text> : null}
+          </View>
         </View>
       </Animated.View>
     </GestureDetector>

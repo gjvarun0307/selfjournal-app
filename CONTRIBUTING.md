@@ -34,6 +34,10 @@ A plugin can add XP and achievements with `PluginDefinition.rewards` (`RewardsCo
 - `quiet: true` (optional): your unlocks (platinum too) still count, give XP, emit `gamification.unlocked` and show in the trophy case, but never as a banner. Life stats uses it (no rank-up banners).
 - Things only ever go up: never delete or lower anything in response to an untick, slip or deletion.
 
+## Contributing stickers
+A plugin can offer stickers for the Journal canvas with `PluginDefinition.stickers` (`StickerContribution`, `src/core/stickers/types.ts`); Journal lists them through `ctx.plugins.stickerSources()` (enabled sources only) without importing your plugin.
+- `list(ctx)` returns `{ id, emoji, label, tier?, day? }` items, in the order the tray should show them. `day` is when it was earned; the tray lists that day's first. Read only your own tables.
+
 ## Contributing Life stats actions
 A plugin can feed Life stats with `PluginDefinition.lifeStats` (`LifeStatsContribution`, `src/core/lifestats/types.ts`); Life stats lists them through `ctx.plugins.lifeStatsSources()` without importing your plugin. The host validates them like rewards.
 - `actions`: `statAction({ id, event, points, target, key, day })`. `id` is `<pluginId>.<name>`; `points` a positive integer. `target(payload)` names what the action is about (a habit id). `day(payload)` is the day it belongs to.
