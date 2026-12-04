@@ -106,6 +106,7 @@ export function arrange(templateId: string, input: ArrangeInput): { height: numb
   const tint = type?.card.tint;
   let noteCount = 0;
   let photoCount = 0;
+  let noteCornerDrawn = false;
 
   const photoH = (id: string, w: number) => w / (photoAspect[id] || DEFAULT_ASPECT);
 
@@ -133,6 +134,11 @@ export function arrange(templateId: string, input: ArrangeInput): { height: numb
       style = tint ? { role: "note", tint } : { role: "note" };
       h = estimateTextHeight(f.text, w, font, true, "hand");
       rotation = rng ? (rng() * 2 - 1) * 2 : SLIP_TILTS[noteCount++ % SLIP_TILTS.length];
+      // No title item: the frame's one corner sticker goes on the first note slip (drawn right after its tilt).
+      if (rng && corners && titles.length === 0 && !noteCornerDrawn) {
+        noteCornerDrawn = true;
+        if (rng() < 0.5) style = { ...style, corner: corners[Math.floor(rng() * corners.length)] };
+      }
     }
     const m = measured[itemKey("field", f.key)];
     if (sameWidth(m, w)) h = m.h;

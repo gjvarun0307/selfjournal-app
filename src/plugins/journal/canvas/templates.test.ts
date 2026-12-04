@@ -307,5 +307,26 @@ describe("arrange details", () => {
         expect(slip.items.every((p) => p.style.tape === undefined && p.style.corner === undefined)).toBe(true);
       }
     });
+
+    it("a type without a title puts its corner on the first note slip", () => {
+      const untitled: EntryTypeDefinition = { ...types.day, canvas: { corners: ["A", "B"] } };
+      const entry = (id: string): JournalEntry => ({ ...entryFor("day"), id, fields: { text: LONG }, photoIds: [] });
+      const runDay = (id: string) =>
+        arrange("day", { entry: entry(id), type: untitled, frameW: FRAME_W, measured: {}, photoAspect: {}, variation: true });
+      let withCorner = 0;
+      for (let i = 0; i < 12; i++) {
+        const { items } = runDay(`d${i}`);
+        const cornered = items.filter((p) => p.style.corner !== undefined);
+        expect(cornered.length).toBeLessThanOrEqual(1);
+        if (cornered.length === 1) {
+          withCorner++;
+          expect(cornered[0]).toBe(items.find((p) => p.style.role === "note"));
+          expect(["A", "B"]).toContain(cornered[0].style.corner);
+        }
+        expect(runDay(`d${i}`).items).toEqual(items);
+      }
+      expect(withCorner).toBeGreaterThan(0);
+      expect(withCorner).toBeLessThan(12);
+    });
   });
 });

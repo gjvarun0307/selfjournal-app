@@ -366,5 +366,12 @@ describe("planReconcile", () => {
       expect(off.items.every((i) => i.style.tape === undefined && i.style.corner === undefined)).toBe(true);
       expect(off.items.filter((i) => i.kind === "photo").map((i) => i.rotation)).toEqual([-3, 2, -2]);
     });
+
+    it("re-planning with variation on is idempotent", () => {
+      const e = entry("idem", 10, "journal.game", { game: "Celeste", remember: LONG }, ["m1"]);
+      const first = apply(plan([e], [], [], { m1: 1.5 }, true), [], []);
+      const again = plan([e], first.frames, first.items, { m1: 1.5 }, true);
+      expect(isEmpty(again)).toBe(true);
+    });
   });
 });
