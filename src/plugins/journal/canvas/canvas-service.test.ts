@@ -76,6 +76,7 @@ const stamps = (db: { all<T>(sql: string): Promise<T[]> }) =>
 describe("CanvasService", () => {
   it("load reconciles a day: frames, items by z, entries by id and the page height", async () => {
     const { services, journal, canvas, photo } = await setup();
+    await canvas.setVariation(false);
     const m = await photo();
     const a = await journal.create({ day: DAY, typeId: "journal.day", fields: { text: "Morning" }, photoIds: [m] });
     const b = await journal.create({ day: DAY, typeId: "journal.game", fields: { game: "Celeste", rating: 4 }, photoIds: [] });
