@@ -36,10 +36,13 @@ describe("toDoodle", () => {
     expect(toDoodle([])).toBeNull();
     expect(toDoodle([{ pen: "ink", width: 0.012, pts: [] }])).toBeNull();
   });
-  it("a single dot gets a non-zero box", () => {
+  it("a dot keeps its drawn size", () => {
     const r = toDoodle([{ pen: "ink", width: 0.012, pts: [0.5, 0.5] }])!;
-    expect(r.box.w).toBeCloseTo(0.012, 9);
+    expect(r.box.w).toBeCloseTo(0.08, 9);
     expect(r.box.h).toBeCloseTo(0.012, 9);
+    expect(r.body.strokes[0].size * r.box.w).toBeCloseTo(0.012, 9);
+    expect(r.box.x + r.box.w / 2).toBeCloseTo(0.5, 9);
+    expect(r.body.strokes[0].pts[0]).toBeCloseTo(0.5, 9);
   });
   it("total points capped at MAX_DOODLE_POINTS", () => {
     const zig = (n: number) => Array.from({ length: n * 2 }, (_, i) => (i % 4 < 2 ? 0.1 : 0.5) + (i % 2 ? 0 : i * 1e-5));

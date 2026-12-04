@@ -233,6 +233,15 @@ describe("CanvasService", () => {
       expect(byId((await canvas.load(DAY)).items, d.id).body).toBe(d.body);
     });
 
+    it("addDoodle stores a dot at its drawn scale", async () => {
+      const { canvas } = await setup();
+      const d = (await canvas.addDoodle(DAY, [{ pen: "ink", width: 0.012, pts: [0.5, 0.5] }]))!;
+      expect(d.w).toBeCloseTo(0.08, 9);
+      expect(d.x + d.w / 2).toBeCloseTo(0.5, 9);
+      expect(d.y + d.h / 2).toBeCloseTo(0.5, 9);
+      expect(parseDoodle(d.body)!.strokes[0].size * d.w).toBeCloseTo(0.012, 9);
+    });
+
     it("addDoodle with no points adds nothing and doesn't notify", async () => {
       const { canvas } = await setup();
       const listener = jest.fn();

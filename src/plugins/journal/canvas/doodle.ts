@@ -1,4 +1,5 @@
 import { PEN_COLORS, type PenColor } from "@/theme/tokens";
+import { MIN_ITEM_W } from "./geometry";
 import type { Rect } from "./types";
 
 /** A stroke as drawn: page coordinates, width in page units. */
@@ -77,7 +78,9 @@ export function toDoodle(strokes: DrawnStroke[]): { box: Rect; body: DoodleBody 
       maxY = Math.max(maxY, s.pts[i + 1]);
     }
   }
-  const box: Rect = { x: minX - pad, y: minY - pad, w: maxX - minX + 2 * pad, h: maxY - minY + 2 * pad };
+  // Widened about its centre to the canvas minimum, so clampItem never rescales a new doodle.
+  const w = Math.max(maxX - minX + 2 * pad, MIN_ITEM_W);
+  const box: Rect = { x: (minX + maxX) / 2 - w / 2, y: minY - pad, w, h: maxY - minY + 2 * pad };
   return {
     box,
     body: {
