@@ -150,11 +150,16 @@ export function createMediaStore(deps: MediaStoreDeps): MediaStore {
     },
 
     async info(id) {
-      const row = await db.first<{ id: string; width: number; height: number }>(
-        "SELECT id, width, height FROM media WHERE id = ?",
+      const row = await db.first<{ id: string; mime: string; width: number; height: number }>(
+        "SELECT id, mime, width, height FROM media WHERE id = ?",
         [id],
       );
-      return row ? { id: row.id, mime: "image/jpeg", width: row.width, height: row.height } : null;
+      return row ? { id: row.id, mime: row.mime, width: row.width, height: row.height } : null;
+    },
+
+    async isPending(id) {
+      const row = await db.first<{ pending: number }>("SELECT pending FROM media WHERE id = ?", [id]);
+      return row?.pending === 1;
     },
 
     async load(id, size) {

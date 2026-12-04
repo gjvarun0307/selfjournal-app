@@ -293,6 +293,15 @@ describe("CanvasService", () => {
       expect(remove).toHaveBeenCalledTimes(1);
     });
 
+    it("addPhoto refuses committed media", async () => {
+      const { services, canvas, photo, note } = await withNote();
+      const m = await photo();
+      await services.db.transaction(async (tx) => services.media.commit(tx, [m]));
+      await expect(canvas.addPhoto(DAY, m, { x: 0.5, y: 1 })).rejects.toBeInstanceOf(CanvasInvalidError);
+      expect(await services.media.info(m)).not.toBeNull();
+      expect((await canvas.load(DAY)).items.map((i) => i.id)).toEqual([note.id]);
+    });
+
     it("removeDayItem logs a media failure instead of throwing", async () => {
       const { services, canvas, photo } = await withNote();
       const added = await canvas.addPhoto(DAY, await photo(), { x: 0.5, y: 1 });

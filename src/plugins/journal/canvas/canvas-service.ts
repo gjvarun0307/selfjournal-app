@@ -400,6 +400,7 @@ export function createCanvasService(
       return serial(async () => {
         const info = await ctx.media.info(mediaId);
         if (!info) throw new CanvasInvalidError(`Photo "${mediaId}" not found.`);
+        if (!(await ctx.media.isPending(mediaId))) throw new CanvasInvalidError(`Photo "${mediaId}" is already in use.`);
         const aspect = info.width > 0 && info.height > 0 ? info.width / info.height : DEFAULT_ASPECT;
         return insertDayItem(
           day,

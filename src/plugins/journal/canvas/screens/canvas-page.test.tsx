@@ -160,6 +160,23 @@ describe("CanvasPage", () => {
     expect(flat(`canvas-item-${item.id}`).left).toBeCloseTo(0.25 * pagePx, 5);
   });
 
+  it("frame label hidden from TalkBack", async () => {
+    const { day, show, host } = await gameDay();
+    await show(day);
+    const name = host.entryType("journal.game")!.name;
+    expect(screen.getByText(name).props.importantForAccessibility).toBe("no");
+  });
+
+  it("crop hides the frame label", async () => {
+    const { day, show, host } = await gameDay();
+    const frame = day.frames[0];
+    const name = host.entryType("journal.game")!.name;
+    const crop = { x: 0, y: frame.y, w: 1, h: frame.h };
+    await show(day, { crop });
+    expect(screen.getByTestId(`canvas-frame-${frame.entryId}`)).toBeTruthy();
+    expect(screen.queryByText(name)).toBeNull();
+  });
+
   it("crops: leaves out frames and items wholly outside the crop, so TalkBack reads only what shows", async () => {
     const { day, show } = await gameDay();
     const note = day.items.find((i) => i.kind === "field" && i.source === "remember")!;

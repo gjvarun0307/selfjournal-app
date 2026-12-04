@@ -15,11 +15,13 @@ function FrameView({
   name,
   pagePx,
   wrap,
+  showLabel,
 }: {
   frame: CanvasFrame;
   name: string | undefined;
   pagePx: number;
   wrap?: (node: ReactNode) => ReactNode;
+  showLabel: boolean;
 }) {
   const { colors, radius, space, font } = useTheme();
   const node = (
@@ -38,8 +40,9 @@ function FrameView({
         borderRadius: radius.md,
       }}
     >
-      {name ? (
+      {showLabel && name ? (
         <Text
+          importantForAccessibility="no"
           numberOfLines={1}
           style={{
             position: "absolute",
@@ -111,6 +114,7 @@ export function CanvasPage({
             frame={f}
             name={typeId ? host.entryType(typeId)?.name : undefined}
             pagePx={pagePx}
+            showLabel={!crop}
             wrap={renderFrame ? (n) => renderFrame(f, n) : undefined}
           />
         );
