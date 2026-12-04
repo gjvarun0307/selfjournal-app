@@ -9,7 +9,8 @@ import { createTestServices } from "@/core/test-services";
 import { ALL_PLUGINS } from "@/plugins";
 import { tokens } from "@/theme/tokens";
 import { getJournalService } from "../../journal-service";
-import { pickImages } from "../../pick-images";
+import { MediaNotGifError, MediaTooLargeError } from "@/core/media/types";
+import { pickGif, pickImages } from "../../pick-images";
 import { getCanvasService } from "../canvas-service";
 import { itemAt } from "../geometry";
 import { CanvasEditor, EMPTY_CANVAS_COPY } from "./canvas-editor";
@@ -35,7 +36,8 @@ jest.mock("@/core/notifications/notifier", () => ({
   },
 }));
 
-jest.mock("../../pick-images", () => ({ pickImages: jest.fn() }));
+jest.mock("../../pick-images", () => ({ pickImages: jest.fn(), pickGif: jest.fn() }));
+const mockGif = pickGif as jest.MockedFunction<typeof pickGif>;
 const mockPick = pickImages as jest.MockedFunction<typeof pickImages>;
 
 const mockPush = jest.fn();
@@ -57,6 +59,7 @@ beforeEach(() => {
   mockLocked = false;
   mockPush.mockClear();
   mockPick.mockReset();
+  mockGif.mockReset();
 });
 
 async function setup() {
@@ -700,6 +703,72 @@ describe("CanvasEditor", () => {
       expect(remove).toHaveBeenCalledTimes(1);
       expect(remove.mock.calls[0][0]).toHaveLength(1);
       warn.mockRestore();
+    });
+
+    describe("GIF row", () => {
+      const gifBytes = () => {
+        const b = new Uint8Array(64);
+        b.set(Buffer.from("GIF89a"), 0);
+        b[6] = 200;
+        b[8] = 100;
+        return b;
+      };
+
+      it("GIF row: picks, imports, adds and selects", async () => {
+        const { canvas, media, show } = await setup();
+        (media as import("@/core/media/test-media").TestMedia).prep.sources.set("file:///cache/g.gif", gifBytes());
+        mockGif.mockResolvedValue("file:///cache/g.gif");
+        await show();
+        await press("Add to the page");
+        await press("GIF");
+        await waitFor(() => expect(screen.getByLabelText("GIF").props.accessibilityState).toMatchObject({ selected: true }));
+        const { items } = await canvas.load(DAY);
+        expect(items).toHaveLength(1);
+        expect(items[0]).toMatchObject({ kind: "gif", entryId: null, w: 0.45 });
+        expect(items[0].x + items[0].w / 2).toBeCloseTo(0.5, 6);
+      });
+
+      it("not-GIF copy shown", async () => {
+        const { canvas, media, show } = await setup();
+        mockGif.mockResolvedValue("file:///cache/p.jpg");
+        jest.spyOn(media, "importGif").mockRejectedValue(new MediaNotGifError());
+        const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+        await show();
+        await press("Add to the page");
+        await press("GIF");
+        expect(await screen.findByText("That file isn't a GIF. Use Photo for still pictures.")).toBeTruthy();
+        expect((await canvas.load(DAY)).items).toHaveLength(0);
+        warn.mockRestore();
+      });
+
+      it("too-big copy shown", async () => {
+        const { canvas, media, show } = await setup();
+        mockGif.mockResolvedValue("file:///cache/big.gif");
+        jest.spyOn(media, "importGif").mockRejectedValue(new MediaTooLargeError());
+        const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+        await show();
+        await press("Add to the page");
+        await press("GIF");
+        expect(await screen.findByText("That GIF is too big for the page (8 MB at most).")).toBeTruthy();
+        expect((await canvas.load(DAY)).items).toHaveLength(0);
+        warn.mockRestore();
+      });
+
+      it("addGif failure removes the imported media", async () => {
+        const { canvas, media, show } = await setup();
+        (media as import("@/core/media/test-media").TestMedia).prep.sources.set("file:///cache/g.gif", gifBytes());
+        mockGif.mockResolvedValue("file:///cache/g.gif");
+        const remove = jest.spyOn(media, "remove");
+        jest.spyOn(canvas, "addGif").mockRejectedValue(new Error("db"));
+        const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+        await show();
+        await press("Add to the page");
+        await press("GIF");
+        expect(await screen.findByText("Photos couldn't be opened just now.")).toBeTruthy();
+        expect(remove).toHaveBeenCalledTimes(1);
+        expect(remove.mock.calls[0][0]).toHaveLength(1);
+        warn.mockRestore();
+      });
     });
 
     it("+ → Entry opens a new entry for the day", async () => {
