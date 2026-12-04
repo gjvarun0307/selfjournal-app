@@ -113,52 +113,62 @@ export function JournalDayScreen({ initialDay }: { initialDay?: DayKey }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space.sm, gap: space.xs }}>
-        {navButton("Previous day", "chevron-back", () => goTo(shiftDay(day, -1)))}
-        <Text accessibilityRole="header" style={{ color: colors.text, fontSize: font.title, fontWeight: "600" }}>
-          {dayLabel(day, today)}
-        </Text>
-        {navButton("Next day", "chevron-forward", () => goTo(shiftDay(day, 1)), onToday)}
-        <View style={{ flex: 1 }} />
-        <View style={{ flexDirection: "row", backgroundColor: colors.surfaceAlt, borderRadius: radius.pill, padding: space.xs }}>
-          {(["cards", "canvas"] as const).map((v) => (
+      {/* On a narrow screen the toggle and Today wrap onto a second line, still on the right. */}
+      <View
+        testID="day-header"
+        style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", paddingHorizontal: space.sm, gap: space.xs }}
+      >
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
+          {navButton("Previous day", "chevron-back", () => goTo(shiftDay(day, -1)))}
+          <Text accessibilityRole="header" style={{ color: colors.text, fontSize: font.title, fontWeight: "600" }}>
+            {dayLabel(day, today)}
+          </Text>
+          {navButton("Next day", "chevron-forward", () => goTo(shiftDay(day, 1)), onToday)}
+        </View>
+        <View
+          testID="day-header-controls"
+          style={{ flexDirection: "row", alignItems: "center", gap: space.xs, marginLeft: "auto" }}
+        >
+          <View style={{ flexDirection: "row", backgroundColor: colors.surfaceAlt, borderRadius: radius.pill, padding: space.xs }}>
+            {(["cards", "canvas"] as const).map((v) => (
+              <Pressable
+                key={v}
+                accessibilityRole="tab"
+                accessibilityLabel={v === "cards" ? "Cards" : "Canvas"}
+                accessibilityState={{ selected: view === v }}
+                onPress={() => {
+                  setViewState(v);
+                  canvasService.setView(v).catch((e) => console.warn("[Journal] could not save the view", e));
+                }}
+                style={{
+                  paddingHorizontal: space.md,
+                  paddingVertical: space.sm,
+                  borderRadius: radius.pill,
+                  backgroundColor: view === v ? colors.accent : undefined,
+                }}
+              >
+                <Text style={{ color: view === v ? colors.accentText : colors.text, fontSize: font.small }}>
+                  {v === "cards" ? "Cards" : "Canvas"}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          {!onToday ? (
             <Pressable
-              key={v}
-              accessibilityRole="tab"
-              accessibilityLabel={v === "cards" ? "Cards" : "Canvas"}
-              accessibilityState={{ selected: view === v }}
-              onPress={() => {
-                setViewState(v);
-                canvasService.setView(v).catch((e) => console.warn("[Journal] could not save the view", e));
-              }}
+              accessibilityRole="button"
+              accessibilityLabel="Today"
+              onPress={() => setPicked(null)}
               style={{
-                paddingHorizontal: space.md,
+                paddingHorizontal: space.lg,
                 paddingVertical: space.sm,
                 borderRadius: radius.pill,
-                backgroundColor: view === v ? colors.accent : undefined,
+                backgroundColor: colors.surfaceAlt,
               }}
             >
-              <Text style={{ color: view === v ? colors.accentText : colors.text, fontSize: font.small }}>
-                {v === "cards" ? "Cards" : "Canvas"}
-              </Text>
+              <Text style={{ color: colors.text, fontSize: font.small }}>Today</Text>
             </Pressable>
-          ))}
+          ) : null}
         </View>
-        {!onToday ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Today"
-            onPress={() => setPicked(null)}
-            style={{
-              paddingHorizontal: space.lg,
-              paddingVertical: space.sm,
-              borderRadius: radius.pill,
-              backgroundColor: colors.surfaceAlt,
-            }}
-          >
-            <Text style={{ color: colors.text, fontSize: font.small }}>Today</Text>
-          </Pressable>
-        ) : null}
       </View>
 
       {view === null ? null : inCanvas ? (
