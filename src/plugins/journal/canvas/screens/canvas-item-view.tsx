@@ -15,7 +15,7 @@ function fieldText(entry: JournalEntry | undefined, source: string | null): stri
   return String(v);
 }
 
-/** Thumb below this many device pixels of width, full above. */
+/** Thumb at or below this many device pixels of width, full above. */
 const THUMB_MAX_PX = 640;
 
 /**

@@ -58,7 +58,7 @@ describe("overlaps", () => {
     expect(overlaps(t({ x: 0.6, y: 1.1 }), r)).toBe(false);
   });
   it("uses rotated bounds", () => {
-    // 0.4 × 0.1 ending at y 0.96; turned 90° it spans y 0.76–1.16.
+    // 0.4 × 0.1 centred at y 0.91 (ending at 0.96); turned 90° it spans y 0.71–1.11.
     const long = t({ x: 0.1, y: 0.86, w: 0.4, h: 0.1 });
     expect(overlaps(long, r)).toBe(false);
     expect(overlaps({ ...long, rotation: 90 }, r)).toBe(true);
