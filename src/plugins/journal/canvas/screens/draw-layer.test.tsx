@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { BackHandler } from "react-native";
+import { BackHandler, StyleSheet } from "react-native";
 import { GestureHandlerRootView, State } from "react-native-gesture-handler";
 import { createGestureController, fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 
@@ -131,6 +131,31 @@ describe("DrawLayer", () => {
     await press("Done");
     const strokes = onDone.mock.calls[0][0];
     expect(strokes.map((s) => s.pts.length / 2)).toEqual([MAX_DOODLE_POINTS - 10, 10]);
+  });
+
+  it("the inks and the pen sizes wrap as two groups, so a narrow phone never strands one choice", async () => {
+    // On a 360 dp phone the one wrapping row left "Thick" alone on a second line.
+    await setup();
+    type Node = ReturnType<typeof screen.getByLabelText>;
+    /** The nearest host view above `node`. */
+    const hostParent = (node: Node): Node | null => {
+      let p = node.parent;
+      while (p && typeof p.type !== "string") p = p.parent;
+      return p;
+    };
+    const group = (label: string) => hostParent(screen.getByLabelText(label));
+    const inks = group("Ink");
+    const sizes = group("Thin");
+    expect(inks).toBeTruthy();
+    expect(sizes).not.toBe(inks);
+    for (const name of ["Blue", "Green", "Plum", "Amber"]) expect(group(name)).toBe(inks);
+    for (const name of ["Medium", "Thick"]) expect(group(name)).toBe(sizes);
+    for (const g of [inks, sizes]) {
+      const style = StyleSheet.flatten(g!.props.style);
+      expect(style.flexDirection).toBe("row");
+      expect(style.flexWrap ?? "nowrap").toBe("nowrap");
+    }
+    expect(StyleSheet.flatten(hostParent(inks!)!.props.style).flexWrap).toBe("wrap");
   });
 
   describe("Back while drawing", () => {

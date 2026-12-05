@@ -140,18 +140,22 @@ export function DrawLayer({
           backgroundColor: colors.surface,
         }}
       >
-        <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center" }}>
-          {PEN_COLORS.map((name) => (
-            <Choice key={name} label={PEN_NAMES[name]} selected={pen === name} onPress={() => setPen(name)}>
-              <Dot diameter={space.xl} color={penColor(colors, name)} />
-            </Choice>
-          ))}
-          <View style={{ width: space.sm }} />
-          {PEN_SIZES.map((w, i) => (
-            <Choice key={SIZE_NAMES[i]} label={SIZE_NAMES[i]} selected={size === i} onPress={() => setSize(i)}>
-              <Dot diameter={Math.max(space.xs, w * widthPx)} color={penColor(colors, pen)} />
-            </Choice>
-          ))}
+        {/* Inks and sizes are two unbroken groups: on a narrow phone the sizes move to a line of their own. */}
+        <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: space.sm }}>
+          <View style={{ flexDirection: "row" }}>
+            {PEN_COLORS.map((name) => (
+              <Choice key={name} label={PEN_NAMES[name]} selected={pen === name} onPress={() => setPen(name)}>
+                <Dot diameter={space.xl} color={penColor(colors, name)} />
+              </Choice>
+            ))}
+          </View>
+          <View style={{ flexDirection: "row" }}>
+            {PEN_SIZES.map((w, i) => (
+              <Choice key={SIZE_NAMES[i]} label={SIZE_NAMES[i]} selected={size === i} onPress={() => setSize(i)}>
+                <Dot diameter={Math.max(space.xs, w * widthPx)} color={penColor(colors, pen)} />
+              </Choice>
+            ))}
+          </View>
         </View>
         <View style={{ flexDirection: "row", gap: space.sm }}>
           <View style={{ flex: 1 }}>
