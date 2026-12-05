@@ -67,6 +67,15 @@ describe("StickerTray", () => {
     expect(onPick).toHaveBeenCalledWith({ emoji: "🥇", label: "Fresh one", source: "new", tier: "gold" });
   });
 
+  it("the Pack and Achievements tabs say which one is selected", async () => {
+    await show();
+    expect(screen.getByLabelText("Pack").props.accessibilityState).toMatchObject({ selected: true });
+    expect(screen.getByLabelText("Achievements").props.accessibilityState).toMatchObject({ selected: false });
+    await fireEvent.press(screen.getByLabelText("Achievements"));
+    expect(screen.getByLabelText("Pack").props.accessibilityState).toMatchObject({ selected: false });
+    expect(screen.getByLabelText("Achievements").props.accessibilityState).toMatchObject({ selected: true });
+  });
+
   it("no enabled source shows the calm line", async () => {
     await show();
     await fireEvent.press(screen.getByLabelText("Achievements"));

@@ -75,6 +75,17 @@ describe("TapeView", () => {
     expect(box.width).toBeCloseTo(144, 6);
     expect(box.transform).toEqual([{ rotate: "-7deg" }]);
   });
+
+  it("the tape's root takes touches, so a strip can be tapped and dragged", async () => {
+    const tape: CanvasItem = { ...row({ tape: "sage" }), id: "t1", kind: "tape", body: null, source: null, w: 0.36, h: 0.065 };
+    await render(<TapeView item={tape} widthPx={400} />);
+    expect(screen.getByTestId("canvas-item-t1").props.pointerEvents).not.toBe("none");
+  });
+
+  it("an unknown colour name draws as kraft, never an undefined fill", async () => {
+    await render(<TapeStrip color={"mauve" as never} wPx={100} hPx={20} />);
+    expect(screen.getByTestId("tape-fill").props.fill).toEqual({ type: 0, payload: processColor(tokens.light.canvas.tape.kraft) });
+  });
 });
 
 describe("GifView", () => {

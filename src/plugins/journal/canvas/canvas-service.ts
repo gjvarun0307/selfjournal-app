@@ -10,7 +10,7 @@ import { toDoodle, type DrawnStroke } from "./doodle";
 import { clampFrame, clampItem, contentBottom, fullyInside, pageHeight } from "./geometry";
 import { planReconcile, type ReconcilePlan } from "./reconcile";
 import { estimateTextHeight, FONT } from "./text-size";
-import type { CanvasDay, CanvasFrame, CanvasItem, ItemKind, ItemStyle, JournalView, Rect, StickerChoice, Transform } from "./types";
+import { TAPE_HEIGHT, type CanvasDay, CanvasFrame, CanvasItem, ItemKind, ItemStyle, JournalView, Rect, StickerChoice, Transform } from "./types";
 
 /**
  * All calls run one at a time, loads included. Each mutation is one transaction and notifies subscribers once,
@@ -74,7 +74,6 @@ const VARIATION_KEY = "variation";
 const STICKER_SIZE = 0.18;
 const STICKER_TILT = 8;
 const TAPE_W = 0.36;
-const TAPE_H = 0.065;
 const TAPE_TILT = 12;
 /** Window height / width when the caller doesn't say. */
 const DEFAULT_VIEWPORT_UNITS = 2;
@@ -479,7 +478,7 @@ export function createCanvasService(
           source: null,
           body: null,
           style: { tape: color },
-          ...centred(at, TAPE_W, TAPE_H, null),
+          ...centred(at, TAPE_W, TAPE_HEIGHT, null),
           rotation,
         });
       });

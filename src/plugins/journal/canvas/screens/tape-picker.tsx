@@ -27,7 +27,7 @@ export function TapePicker({
             onPress={() => onPick(c)}
             style={({ pressed }) => ({
               width: space.xxl + space.xl,
-              height: space.xl + space.sm,
+              height: space.xxl + space.lg,
               borderRadius: radius.sm,
               backgroundColor: colors.canvas.tape[c],
               opacity: pressed ? 0.6 : 1,
