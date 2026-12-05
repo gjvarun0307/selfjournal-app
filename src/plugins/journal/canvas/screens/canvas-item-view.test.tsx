@@ -101,4 +101,13 @@ describe("CanvasItemView decor", () => {
     await render(<CanvasItemView item={fieldItem("note", "text", { corner: "✨" })} entry={entryWith({ text: "Hi" })} widthPx={400} />);
     expect(screen.getByTestId("corner-f1", HIDDEN)).toBeTruthy();
   });
+
+  it("the corner sticker sits on the box's top-right corner, centred on it, so it doesn't cover the text", async () => {
+    // On the device a corner drawn inside the slip hid the end of its first line.
+    await render(<CanvasItemView item={fieldItem("note", "text", { corner: "✨" })} entry={entryWith({ text: "Hi" })} widthPx={400} />);
+    const corner = StyleSheet.flatten(screen.getByTestId("corner-f1", HIDDEN).props.style);
+    expect(corner.width).toBeCloseTo(0.06 * 400, 6);
+    expect(corner.top).toBeCloseTo(-corner.width / 2, 6);
+    expect(corner.right).toBeCloseTo(-corner.width / 2, 6);
+  });
 });

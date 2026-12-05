@@ -55,13 +55,23 @@ export function CanvasItemView({
   const reportHeight = (e: LayoutChangeEvent) => onTextHeight?.(item.id, e.nativeEvent.layout.height / widthPx);
   const fontSize = (item.font ?? FONT.note) * widthPx;
 
+  // Centred on the box's top-right corner, half outside it, so it never covers the first line's end.
+  const cornerPx = 0.06 * widthPx;
   const corner = item.style.corner ? (
     <View
       testID={`corner-${item.id}`}
       pointerEvents="none"
       importantForAccessibility="no-hide-descendants"
       accessibilityElementsHidden
-      style={{ position: "absolute", top: 0, right: 0, width: 0.06 * widthPx, height: 0.06 * widthPx, alignItems: "center", justifyContent: "center" }}
+      style={{
+        position: "absolute",
+        top: -cornerPx / 2,
+        right: -cornerPx / 2,
+        width: cornerPx,
+        height: cornerPx,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
     >
       <Text style={{ fontSize: 0.05 * widthPx }}>{item.style.corner}</Text>
     </View>
