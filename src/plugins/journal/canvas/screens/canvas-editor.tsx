@@ -37,6 +37,7 @@ import { StickerTray } from "./sticker-tray";
 import { TapePicker } from "./tape-picker";
 
 const PHOTO_FAILED_COPY = "Photos couldn't be opened just now.";
+export const GIF_FAILED_COPY = "That GIF couldn't be opened just now.";
 export const GIF_NOT_GIF_COPY = "That file isn't a GIF. Use Photo for still pictures.";
 export const GIF_TOO_BIG_COPY = "That GIF is too big for the page (8 MB at most).";
 export const EMPTY_CANVAS_COPY = "A blank page. Add an entry, a note or a photo.";
@@ -62,9 +63,9 @@ const transformOf = (i: CanvasItem): Transform => ({ x: i.x, y: i.y, w: i.w, h: 
  * offset stays on screen until the reloaded day arrives. The + button adds an entry, a text note, a
  * photo, a sticker, tape, a doodle or a GIF; a new day item lands at the centre of the visible part of the
  * page (a doodle where it was drawn), selected. While drawing, the page holds still and the + button and
- * the selection bar step aside.
+ * the selection bar step aside, and `onDrawingChange` tells the screen (so it can hold its controls).
  */
-export function CanvasEditor({ day }: { day: DayKey }) {
+export function CanvasEditor({ day, onDrawingChange }: { day: DayKey; onDrawingChange?: (drawing: boolean) => void }) {
   const { colors, space, font } = useTheme();
   const host = useHost();
   const canvas = useCanvas();
@@ -368,7 +369,7 @@ export function CanvasEditor({ day }: { day: DayKey }) {
           }
         } catch (e) {
           console.warn("[Journal] could not add a GIF", e);
-          setPhotoNote(e instanceof MediaNotGifError ? GIF_NOT_GIF_COPY : e instanceof MediaTooLargeError ? GIF_TOO_BIG_COPY : PHOTO_FAILED_COPY);
+          setPhotoNote(e instanceof MediaNotGifError ? GIF_NOT_GIF_COPY : e instanceof MediaTooLargeError ? GIF_TOO_BIG_COPY : GIF_FAILED_COPY);
         }
       })(),
     );
@@ -386,9 +387,14 @@ export function CanvasEditor({ day }: { day: DayKey }) {
     setPhotoNote(null);
     select(null);
     setDrawing({ top: scrollY.current / width });
+    onDrawingChange?.(true);
+  };
+  const endDrawing = () => {
+    setDrawing(null);
+    onDrawingChange?.(false);
   };
   const addDoodle = (strokes: DrawnStroke[]) => {
-    setDrawing(null);
+    endDrawing();
     if (strokes.length === 0) return;
     run(
       canvas.addDoodle(day, strokes).then((added) => {
@@ -536,7 +542,7 @@ export function CanvasEditor({ day }: { day: DayKey }) {
           />
         </View>
       ) : null}
-      {drawing ? <DrawLayer widthPx={width} topUnits={drawing.top} onDone={addDoodle} onCancel={() => setDrawing(null)} /> : null}
+      {drawing ? <DrawLayer widthPx={width} topUnits={drawing.top} onDone={addDoodle} onCancel={endDrawing} /> : null}
       <AddSheet
         visible={adding}
         onClose={() => setAdding(false)}

@@ -77,15 +77,15 @@ async function setup() {
   const lookup = (id: string) => host.entryType(id);
   const journal = getJournalService(ctx, lookup);
   const canvas = getCanvasService(ctx, lookup);
-  const tree = (day = DAY) => (
+  const tree = (day = DAY, onDrawingChange?: (drawing: boolean) => void) => (
     <GestureHandlerRootView>
       <AppProvider boot={() => Promise.resolve(services)}>
-        <CanvasEditor day={day} />
+        <CanvasEditor day={day} onDrawingChange={onDrawingChange} />
       </AppProvider>
     </GestureHandlerRootView>
   );
-  const show = async (day = DAY) => {
-    await render(tree(day));
+  const show = async (day = DAY, onDrawingChange?: (drawing: boolean) => void) => {
+    await render(tree(day, onDrawingChange));
     await screen.findByTestId("canvas-page");
   };
   /** Reads the stored item back; the service runs calls in order, so this waits for any write before it. */
@@ -809,7 +809,7 @@ describe("CanvasEditor", () => {
         await show();
         await press("Add to the page");
         await press("GIF");
-        expect(await screen.findByText("Photos couldn't be opened just now.")).toBeTruthy();
+        expect(await screen.findByText("That GIF couldn't be opened just now.")).toBeTruthy();
         expect(remove).toHaveBeenCalledTimes(1);
         expect(remove.mock.calls[0][0]).toHaveLength(1);
         warn.mockRestore();
@@ -857,6 +857,21 @@ describe("CanvasEditor", () => {
         // The page under the layer is hidden from TalkBack.
         expect(screen.getByLabelText("Note: Selected", HIDDEN).props.accessibilityState).toMatchObject({ selected: false });
         expect(screen.queryByLabelText("Note: Selected")).toBeNull();
+      });
+
+      it("reports draw mode starting and ending, by Cancel or by Done", async () => {
+        const { show } = await setup();
+        const changes: boolean[] = [];
+        await show(DAY, (d) => changes.push(d));
+        expect(changes).toEqual([]);
+        await startDrawing();
+        expect(changes).toEqual([true]);
+        await press("Cancel");
+        expect(changes).toEqual([true, false]);
+        await startDrawing();
+        await draw([40, 80], [80, 120]);
+        await press("Done");
+        expect(changes).toEqual([true, false, true, false]);
       });
 
       it("Done adds the doodle and selects it", async () => {
