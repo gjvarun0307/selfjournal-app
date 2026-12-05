@@ -105,12 +105,16 @@ export function parseDoodle(body: string | null): DoodleBody | null {
     const { v, strokes } = raw as { v?: unknown; strokes?: unknown };
     if (v !== 1 || !Array.isArray(strokes)) return null;
     const out: DoodleBody["strokes"] = [];
+    let points = 0;
     for (const s of strokes) {
       if (!s || typeof s !== "object") return null;
       const { pen, size, pts } = s as { pen?: unknown; size?: unknown; pts?: unknown };
       if (typeof pen !== "string" || !PEN_COLORS.includes(pen as PenColor)) return null;
       if (!isNum(size) || size <= 0) return null;
       if (!Array.isArray(pts) || pts.length < 2 || pts.length % 2 !== 0 || !pts.every(isNum)) return null;
+      // Rows can be corrupt or from a later version (backup/restore): cap what a body may draw.
+      points += pts.length / 2;
+      if (points > MAX_DOODLE_POINTS) return null;
       out.push({ pen: pen as PenColor, size, pts: pts as number[] });
     }
     return { v: 1, strokes: out };

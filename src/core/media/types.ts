@@ -76,6 +76,8 @@ export interface MediaFiles {
 
 export interface ImagePrep {
   prepare(uri: string, maxEdge: number, compress: number): Promise<{ bytes: Uint8Array; width: number; height: number }>;
+  /** The file's size in bytes without reading it, or null when unknown. */
+  size?(uri: string): Promise<number | null>;
   /** The file's raw bytes. */
   readBytes(uri: string): Promise<Uint8Array>;
   discard(uri: string): Promise<void>;
