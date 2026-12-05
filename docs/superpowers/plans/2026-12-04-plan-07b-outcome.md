@@ -1,6 +1,6 @@
 # Plan 7b (Canvas decorating kit): outcome and handoff
 
-*Completed 2026-12-04 on branch `plan-07b-canvas-kit` (not merged, not pushed). Plan: `2026-12-04-plan-07b-canvas-kit.md`; design: `specs/2026-12-04-canvas-kit-design.md`. The final whole-branch review has not run yet; it triages the deferred list below.*
+*Completed 2026-12-04 on branch `plan-07b-canvas-kit` (not merged, not pushed). Plan: `2026-12-04-plan-07b-canvas-kit.md`; design: `specs/2026-12-04-canvas-kit-design.md`. The whole-branch review has run; its fixes are in "Final review fix wave" below.*
 
 **Status:** all 13 tasks done (commits `9d6d764..` this doc: the plan, then Tasks 1–12 `32d1e6f..03dc2ee`, then Task 13's device fixes `7644133..d6beb9d` and this `docs:` commit). 1140 tests pass (121 suites), `tsc` is clean and `npx expo lint` reports 0 problems. Task 13 ran on the Android emulator (`Medium_Phone`, emulator-5554, 1080×2400 at 420 dpi, about 411 dp wide) with a fresh `npx expo prebuild --clean` build installed by `adb install -r` and Metro on 8082. Five things failed on the device and are fixed below; three can't be judged on this emulator and need a real phone.
 
@@ -19,7 +19,7 @@
 | 8. Doodle data | `6b71025..d6d88c8` | `doodle.ts`: RDP thinning, the 4000-point cap, box from stroke bounds, points relative to the box, `parseDoodle`, `strokePath`; fix: small doodles keep their drawn size. |
 | 9. Draw mode | `2ba68e6` | `<DrawLayer>` (5 inks, 3 sizes, Undo, Cancel, Done), page scroll off while drawing, `addDoodle`, `<DoodleView>`. |
 | 10. Handwriting font | `afd8f22..7472c95` | Patrick Hand bundled with the `expo-font` config plugin, `tokens.fontFamily.hand`, note sheet Handwritten / Plain, linked note slips in hand, per-face width factor; fix: `app.json` keeps to the font plugin. |
-| 11. Variation data | `9e01c19..8a8721b` | `seededRandom(entry.id)`: photo and slip tilts, photo tape and corner stickers for types that declare `canvas.corners`, number-field `unit`; corners on untitled types go on the first note slip. |
+| 11. Variation data | `9e01c19`, `6ff04b5`, `8a8721b` | `seededRandom(entry.id)`: photo and slip tilts, photo tape and corner stickers for types that declare `canvas.corners`, number-field `unit`; corners on untitled types go on the first note slip. |
 | 12. Variation on screen | `6dfa20a..03dc2ee` | Photo tape and corner stickers drawn on linked items, units on tags and Cards, the "Vary layouts a little" switch in the + sheet; fix: the switch rolls back on a failed save and keeps an early toggle. |
 | 13. Device check | `7644133..d6beb9d`, this doc | Five device fixes (below) and this outcome. |
 
@@ -82,7 +82,7 @@ Run on 2026-12-04, emulator-5554, dev client, Metro on 8082. Screens were read w
 - On this emulator (API 37) `pickGif`'s `legacy: true` still opened the system photo picker (Photos / Collections). The pushed GIFs were listed because Downloads is indexed by MediaStore, and the picked GIFs kept their animation (the picker didn't transcode them). Whether a GIF that MediaStore doesn't index can be chosen wasn't checked.
 - A new tape strip can land almost level (one test strip came out at about 0°, the next at about 4°): the tilt is random in −12°…12°.
 - The selection bar for a day text note (To front, To back, Delete, Edit, Done) wraps Done onto a second line at 411 dp (7a's bar; not new).
-- The tape picker's swatches are 147 × 84 px (56 × 32 dp), under the 48 dp target (ledger minor, unchanged).
+- The tape picker's swatches were 147 × 84 px (56 × 32 dp), under the 48 dp target; fixed in the final review fix wave.
 - Tooling: `adb shell input text` stops after about 100 characters; `uiautomator dump` can return the previous screen for a few seconds after a reload.
 
 The emulator is left as found: app lock off (it was off at the start; PIN set only for check 9), light mode, animation scales back to 1.0 (and `animator_duration_scale` unset, as it was), `wm size` and `wm density` reset. Test data added on Today (Dec 4): stickers, two tapes, a photo, three doodles, four GIFs and four day notes.
@@ -105,18 +105,33 @@ The emulator is left as found: app lock off (it was off at the start; PIN set on
 
 Fixed or settled in Task 13, so not listed: the sticker doc comment's drop shadow (T3), the toolbar wrap (T9), hardware Back while drawing (T9), the doodle offset at a clamped scroll (T9), the corner over text (T12), the tape's torn-end asymmetry (T5, judged fine), `CHAR_WIDTH.hand` from one sample (T10, now four).
 
-- **T3:** inline ring and halo constants; no test for a whitespace-trimmed emoji or label.
+- **T3:** the sticker ring width and halo size are still inline expressions of the page width (the layer count and shadow opacity are named constants now); no test for a whitespace-trimmed emoji or label.
 - **T4:** the tray's earned key is `${i}:${id}`, not pluginId + id (`tier-ring-${id}` testIDs may collide across plugins); a synchronous throw from `stickerSources()` / `list()` escapes the `.catch`; defs kept across a lock; literals `borderWidth: 2` and a font weight; no stale-response or unmount tests.
-- **T5:** the TapeView test doesn't check the fill token; no "lock closes the tape picker" test; tape swatches are 56 × 32 dp (< 48 dp target; seen on the device); an unknown tape name gives an undefined fill.
-- **T6:** the whole file is read before the 8 MB check (could pre-check `File.size`); no tests for `remove()` clearing the GIF cache or the GIF generation guard.
-- **T7:** silent `.catch` on the cleanup `remove` (photo and GIF); `select()` inside the inner `try`; `onScrollEndDrag` reads the throttled `scrollY` ref (could use the event's `contentOffset`); no editor test that a scroll updates `visible`; the GIF picker's fallback copy says "Photos".
-- **T8:** the cap test asserts `<=` not `===`; `toDoodle` has no guard for non-finite coordinates or a width ≤ 0; `parseDoodle` has no upper bound; the `canvas` token type is one long line.
+- **T5:** the TapeView test doesn't check the fill token; no "lock closes the tape picker" test.
+- **T6:** no tests for `remove()` clearing the GIF cache or the GIF generation guard.
+- **T7:** silent `.catch` on the cleanup `remove` (photo and GIF); `select()` inside the inner `try`; `onScrollEndDrag` reads the throttled `scrollY` ref (could use the event's `contentOffset`); no editor test that a scroll updates `visible`.
+- **T8:** the cap test asserts `<=` not `===`; `toDoodle` has no guard for non-finite coordinates or a width ≤ 0; the `canvas` token type is one long line.
 - **T9:** a second finger leaves a dot (drop a cancelled stroke with ≤ 1 point); the duplicated `draw` test helper. New from the device: an edge swipe leaves a short stub stroke before Back takes over (Undo removes it).
 - **T10:** 0.42 is pinned by a mirror in the templates test; switching a note's face in `editText` doesn't re-estimate `h` (the measured-height loop corrects it).
-- **T11:** the variation setting is read in four places (extract `readVariation`); one rng stream re-rolls later items when content changes; `unit` length counts UTF-16 units and allows whitespace only; core `validate.test` imports plugins; the second toggle test lacks `toBeDefined`; the idempotence test covers the titled path only.
+- **T11:** one rng stream re-rolls later items when content changes; `unit` length counts UTF-16 units and allows whitespace only; core `validate.test` imports plugins; the second toggle test lacks `toBeDefined`; the idempotence test covers the titled path only.
 - **T12:** photo-tape literals inline; the unit line's JSX is duplicated in two card variants; no test for Cards without a unit or a unit via the canvas-page lookup; an edge case in rolling back overlapping toggles.
 
+## Final review fix wave
+
+Fixes from the whole-branch review, after `aef17a9`. 1150 tests pass, `tsc` and `npx expo lint` clean.
+
+| Commit | Fixes |
+|---|---|
+| `decf6af` | Draw mode's Back listener is added through `useFocusEffect`, so a Journal tab left in the background no longer swallows Back on Habits and the screens pushed from it (T13-1 behaviour kept while focused). |
+| `2ba8fd9` | Tape swatches are 48 dp tall (and 48+ wide); `TapeView`'s root takes touches again, so a strip can be selected and dragged (`ItemNode`'s detectors sit on that root); the sticker tray's Pack and Achievements tabs report `selected`; an unknown tape colour name draws as kraft; one `stickerLabel` helper builds the TalkBack label for the canvas and the tray; one `TAPE_HEIGHT` (in `canvas/types.ts`) for the day tape and the photo tape. |
+| `af24942` | An unexpected GIF failure says "That GIF couldn't be opened just now." (`GIF_FAILED_COPY`); `CanvasEditor` reports `onDrawingChange` from the handlers that start and end draw mode, and the day screen disables and dims Previous/Next day, Today and the Cards/Canvas toggle meanwhile (it also resets on a day change or lock). |
+| `2bdf2de` | `parseDoodle` rejects a body with more than `MAX_DOODLE_POINTS` points in all; `importGif` asks the new optional `ImagePrep.size` (`File.size` in `expo-media.ts`) first and refuses an over-cap file before reading it (the source is still discarded); `variation()` / `setVariation()` run through the service's `serial` chain and `readVariation()` replaces the four inline reads. |
+
+The `addPhoto` / `addGif` helper fold was left out: the two flows differ in picker, importer, adder and error mapping, so a shared helper would take four callbacks for little gain.
+
 ## Real-phone-only checks
+
+- **Tape after the fix wave:** that a tape strip that isn't selected can be tapped (it selects) and dragged. Not driven on the emulator in the fix wave (it needs a fresh dev build); Jest covers that the root takes touches and that tape selects.
 
 - **K1 (from 7a), again:** explore-by-touch on canvas items with TalkBack, the one-frame jump on release, and the page's drift at the start of a pinch. Add the new kinds (sticker, tape, doodle, GIF) to the explore-by-touch pass.
 - **GIF memory and smoothness on a mid-range phone:** a page with 4 real-world GIFs (a few MB each, larger than the test files) should scroll smoothly and not run the phone hot; watch `dumpsys meminfo` and `gfxinfo`. If it stutters, animate only the selected or most visible GIF (spec §6). The emulator hinted at a cost (half the frames with 4 GIFs), but it renders in software.
