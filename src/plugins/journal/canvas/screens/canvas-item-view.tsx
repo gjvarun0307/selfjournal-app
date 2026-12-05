@@ -7,7 +7,7 @@ import { LinkChips } from "../../screens/link-chip";
 import { Rating, starSizeToFit } from "../../screens/rating";
 import { numberText } from "../../field-text";
 import { FONT } from "../text-size";
-import type { CanvasItem } from "../types";
+import { TAPE_HEIGHT, type CanvasItem } from "../types";
 import { DoodleView, GifView, StickerView, TapeStrip, TapeView } from "./decor-views";
 
 /** The stored value of a field item as text, or null when the field is empty. */
@@ -159,13 +159,13 @@ export function CanvasItemView({
               style={{
                 position: "absolute",
                 left: (item.w * widthPx * 0.6) / 2,
-                top: -(0.065 * widthPx) / 2,
+                top: -(TAPE_HEIGHT * widthPx) / 2,
                 width: 0.4 * item.w * widthPx,
-                height: 0.065 * widthPx,
+                height: TAPE_HEIGHT * widthPx,
                 transform: [{ rotate: "-6deg" }],
               }}
             >
-              <TapeStrip color={item.style.tape} wPx={0.4 * item.w * widthPx} hPx={0.065 * widthPx} />
+              <TapeStrip color={item.style.tape} wPx={0.4 * item.w * widthPx} hPx={TAPE_HEIGHT * widthPx} />
             </View>
           ) : null}
         </View>

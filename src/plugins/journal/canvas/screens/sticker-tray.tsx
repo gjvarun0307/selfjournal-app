@@ -8,7 +8,7 @@ import { PillButton } from "@/core/ui/pill-button";
 import { Sheet } from "@/core/ui/sheet";
 import { useTheme } from "@/theme/use-theme";
 import type { StickerChoice } from "../types";
-import { readRecentStickers, rememberSticker, STICKER_PACK, trayAchievements, type PackSticker } from "../stickers";
+import { readRecentStickers, rememberSticker, STICKER_PACK, stickerLabel, trayAchievements, type PackSticker } from "../stickers";
 
 export const NO_ACHIEVEMENTS_COPY = "Achievements you unlock show up here.";
 
@@ -79,7 +79,7 @@ export function StickerTray({
           <Pressable
             key={`${keyPrefix}:${s.emoji}`}
             accessibilityRole="button"
-            accessibilityLabel={`Sticker, ${s.label}`}
+            accessibilityLabel={stickerLabel(s.label)}
             onPress={() => pickPack(s)}
             style={({ pressed }) => [cellStyle, { opacity: pressed ? 0.6 : 1 }]}
           >
@@ -101,7 +101,7 @@ export function StickerTray({
             <Pressable
               key={`${i}:${d.id}`}
               accessibilityRole="button"
-              accessibilityLabel={d.tier ? `Sticker, ${d.label} (${d.tier})` : `Sticker, ${d.label}`}
+              accessibilityLabel={stickerLabel(d.label, d.tier)}
               onPress={() => onPick({ emoji: d.emoji, label: d.label, source: d.id, tier: d.tier })}
               style={({ pressed }) => [cellStyle, { opacity: pressed ? 0.6 : 1 }]}
             >
@@ -133,12 +133,13 @@ export function StickerTray({
     <Sheet visible={visible} onClose={onClose} insetBottom>
       <View style={{ flexDirection: "row", gap: space.sm }}>
         <View style={{ flex: 1 }}>
-          <PillButton label="Pack" variant={tab === "pack" ? "filled" : "outline"} onPress={() => setTab("pack")} />
+          <PillButton label="Pack" variant={tab === "pack" ? "filled" : "outline"} selected={tab === "pack"} onPress={() => setTab("pack")} />
         </View>
         <View style={{ flex: 1 }}>
           <PillButton
             label="Achievements"
             variant={tab === "achievements" ? "filled" : "outline"}
+            selected={tab === "achievements"}
             onPress={() => setTab("achievements")}
           />
         </View>

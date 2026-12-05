@@ -4,6 +4,9 @@ import type { Tier } from "@/core/rewards/types";
 import type { TapeColor } from "@/theme/tokens";
 import type { JournalEntry } from "../journal-service";
 
+/** A washi strip's default height, and the strip over a variation photo, in page units. */
+export const TAPE_HEIGHT = 0.065;
+
 export type ItemKind = "field" | "photo" | "links" | "text" | "photo_day" | "sticker" | "tape" | "doodle" | "gif";
 
 /** Page units: page width = 1. `x`/`y` is the top-left of the unrotated box. */

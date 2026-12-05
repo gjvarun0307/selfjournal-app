@@ -102,6 +102,8 @@ const STRIPE_OPACITY = 0.18;
 /** The washi drawing: torn short ends, the colour at 0.7 opacity and a faint diagonal stripe. */
 export function TapeStrip({ color, wPx, hPx }: { color: TapeColor; wPx: number; hPx: number }) {
   const { colors } = useTheme();
+  // A name from a corrupt or later-version row draws as kraft, never an undefined fill.
+  const fill = colors.canvas.tape[color] ?? colors.canvas.tape.kraft;
   const gap = Math.max(3, hPx / 4);
   const d = tapePath(wPx, hPx);
   const patternId = `tape-stripe-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
@@ -113,7 +115,7 @@ export function TapeStrip({ color, wPx, hPx }: { color: TapeColor; wPx: number; 
             <SvgRect width={gap / 2} height={gap} fill={colors.canvas.mat} />
           </Pattern>
         </Defs>
-        <Path d={d} fill={colors.canvas.tape[color]} opacity={TAPE_OPACITY} />
+        <Path testID="tape-fill" d={d} fill={fill} opacity={TAPE_OPACITY} />
         <Path d={d} fill={`url(#${patternId})`} opacity={STRIPE_OPACITY} />
       </Svg>
     </View>
@@ -125,7 +127,6 @@ export function TapeView({ item, widthPx }: { item: CanvasItem; widthPx: number 
   return (
     <View
       testID={`canvas-item-${item.id}`}
-      pointerEvents="none"
       style={{
         position: "absolute",
         left: item.x * widthPx,

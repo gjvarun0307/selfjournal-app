@@ -2,6 +2,11 @@ import type { DayKey } from "@/core/days/days";
 import type { AppSettings } from "@/core/settings/app-settings";
 import type { StickerDef } from "@/core/stickers/types";
 
+/** A sticker's TalkBack label: "Sticker, <label>", with "(<tier>)" for an achievement. */
+export function stickerLabel(label: string, tier?: string | null): string {
+  return tier ? `Sticker, ${label} (${tier})` : `Sticker, ${label}`;
+}
+
 export interface PackSticker {
   emoji: string;
   label: string;

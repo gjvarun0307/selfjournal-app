@@ -1,6 +1,6 @@
 import type { AppSettings } from "@/core/settings/app-settings";
 import type { StickerDef } from "@/core/stickers/types";
-import { readRecentStickers, rememberSticker, STICKER_PACK, trayAchievements } from "./stickers";
+import { readRecentStickers, rememberSticker, STICKER_PACK, stickerLabel, trayAchievements } from "./stickers";
 
 describe("STICKER_PACK", () => {
   it("has 5 groups, 55-65 stickers, unique emoji, every label non-empty", () => {
@@ -53,5 +53,12 @@ describe("recent stickers", () => {
     expect(await readRecentStickers(settings)).toEqual([{ emoji: "a", label: "b" }]);
     await rememberSticker(settings, s(1));
     expect(await readRecentStickers(settings)).toEqual([s(1), { emoji: "a", label: "b" }]);
+  });
+});
+
+describe("stickerLabel", () => {
+  it("names a pack sticker by its label and an achievement with its tier", () => {
+    expect(stickerLabel("Blossom")).toBe("Sticker, Blossom");
+    expect(stickerLabel("First entry", "gold")).toBe("Sticker, First entry (gold)");
   });
 });

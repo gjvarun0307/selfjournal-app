@@ -5,6 +5,7 @@ import Animated, { useAnimatedStyle, type SharedValue } from "react-native-reani
 
 import { useTheme } from "@/theme/use-theme";
 import type { JournalEntry } from "../../journal-service";
+import { stickerLabel } from "../stickers";
 import type { CanvasFrame, CanvasItem } from "../types";
 
 /** Note labels read this many characters of the text. */
@@ -48,7 +49,7 @@ export function itemLabel(item: CanvasItem, entry: JournalEntry | undefined, typ
     }
     case "sticker": {
       const label = item.style.label ?? "";
-      return item.style.tier ? `Sticker, ${label} (${item.style.tier})` : `Sticker, ${label}`;
+      return stickerLabel(label, item.style.tier);
     }
     case "tape":
       return item.style.tape ? `Washi tape, ${item.style.tape}` : "Washi tape";
