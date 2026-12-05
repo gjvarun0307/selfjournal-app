@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { BackHandler, Pressable, StyleSheet, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Svg, { Path } from "react-native-svg";
@@ -49,14 +50,17 @@ export function DrawLayer({
 
   // Gesture navigation turns a stroke that starts at the screen's edge into Back: it never discards a
   // drawing (Cancel does). With nothing drawn yet, Back leaves draw mode.
-  const onBack = useEffectEvent(() => {
-    if (strokes.length === 0 && drawing.current === null) onCancel();
-    return true;
-  });
-  useEffect(() => {
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => onBack());
-    return () => sub.remove();
-  }, []);
+  // Only while this screen is focused: tab screens stay mounted in the background.
+  const drawn = strokes.length > 0;
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        if (!drawn && drawing.current === null) onCancel();
+        return true;
+      });
+      return () => sub.remove();
+    }, [drawn, onCancel]),
+  );
 
   const redraw = () => {
     if (frame.current !== null) return;
