@@ -62,6 +62,13 @@ describe("parseDoodle", () => {
     const { body } = toDoodle([{ pen: "plum", width: 0.006, pts: [0.1, 0.1, 0.3, 0.4, 0.5, 0.1] }])!;
     expect(parseDoodle(JSON.stringify(body))).toEqual(body);
   });
+  it("null for a body with more than MAX_DOODLE_POINTS points in all, and accepts exactly the cap", () => {
+    const stroke = (n: number) => ({ pen: "ink", size: 0.1, pts: Array.from({ length: n * 2 }, (_, i) => (i % 7) / 7) });
+    const body = (strokes: unknown[]) => JSON.stringify({ v: 1, strokes });
+    expect(parseDoodle(body([stroke(MAX_DOODLE_POINTS)]))).not.toBeNull();
+    expect(parseDoodle(body([stroke(MAX_DOODLE_POINTS + 1)]))).toBeNull();
+    expect(parseDoodle(body([stroke(MAX_DOODLE_POINTS / 2), stroke(MAX_DOODLE_POINTS / 2 + 1)]))).toBeNull();
+  });
   it("null for bad JSON, v 2, a stroke with an odd number of coordinates, an unknown pen", () => {
     const ok = { pen: "ink", size: 0.1, pts: [0, 0, 1, 1] };
     expect(parseDoodle("{nope")).toBeNull();

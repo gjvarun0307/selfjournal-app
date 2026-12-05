@@ -276,6 +276,16 @@ describe("MediaStore GIFs", () => {
     await expect(media.importGif("file:///cache/ok.gif")).resolves.toMatchObject({ mime: "image/gif" });
   });
 
+  it("a file known to be over the cap is refused before it is read, and still discarded", async () => {
+    const { media, db } = await setup();
+    media.prep.sources.set("file:///cache/huge.gif", gifBytes());
+    media.prep.sizes.set("file:///cache/huge.gif", GIF_MAX_BYTES + 1);
+    await expect(media.importGif("file:///cache/huge.gif")).rejects.toBeInstanceOf(MediaTooLargeError);
+    expect(media.prep.reads).toEqual([]);
+    expect(media.prep.discarded).toEqual(["file:///cache/huge.gif"]);
+    expect(await db.all("SELECT id FROM media")).toEqual([]);
+  });
+
   it("GIF full loads don't evict cached photo fulls", async () => {
     const { media } = await setup();
     const photos = [];

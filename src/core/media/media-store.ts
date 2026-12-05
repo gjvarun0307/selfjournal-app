@@ -159,6 +159,9 @@ export function createMediaStore(deps: MediaStoreDeps): MediaStore {
       let id: string | null = null;
       importing++;
       try {
+        // A file the picker already reports as too big is refused before it is read into memory.
+        const onDisk = (await prep.size?.(sourceUri)) ?? null;
+        if (onDisk !== null && onDisk > GIF_MAX_BYTES) throw new MediaTooLargeError();
         const bytes = await prep.readBytes(sourceUri);
         const size = gifSize(bytes);
         if (!size) throw new MediaNotGifError();

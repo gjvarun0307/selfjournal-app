@@ -160,6 +160,11 @@ export function createCanvasService(
     for (const l of [...listeners]) l();
   };
 
+  /** The "Vary layouts a little" setting: on unless it was turned off (a failed read is the caller's). */
+  async function readVariation(): Promise<boolean> {
+    return (await ctx.settings.get(VARIATION_KEY)) !== "off";
+  }
+
   /**
    * Loads and mutations run one at a time: two overlapping reconciles never insert the same frame, and a
    * reconcile planned before a drag commits never overwrites it.
@@ -315,7 +320,7 @@ export function createCanvasService(
             if (info && info.width > 0 && info.height > 0) photoAspect[id] = info.width / info.height;
           }
         }
-        const variation = (await ctx.settings.get(VARIATION_KEY)) !== "off";
+        const variation = await readVariation();
         const plan = planReconcile({ entries, typeOf: lookupType, frames, items, photoAspect, variation });
         if (!isEmpty(plan)) {
           await applyPlan(plan, items);
@@ -455,7 +460,7 @@ export function createCanvasService(
         const label = s.label.trim();
         if (emoji === "") throw new CanvasInvalidError("A sticker needs an emoji.");
         if (label === "") throw new CanvasInvalidError("A sticker needs a name.");
-        const on = (await ctx.settings.get(VARIATION_KEY)) !== "off";
+        const on = await readVariation();
         const rotation = on ? (random() * 2 - 1) * STICKER_TILT : 0;
         const style: ItemStyle = s.tier ? { label, tier: s.tier } : { label };
         return insertDayItem(day, {
@@ -471,7 +476,7 @@ export function createCanvasService(
     addTape(day, color, at) {
       return serial(async () => {
         if (!TAPE_COLORS.includes(color)) throw new CanvasInvalidError(`Unknown tape colour "${color}".`);
-        const on = (await ctx.settings.get(VARIATION_KEY)) !== "off";
+        const on = await readVariation();
         const rotation = on ? (random() * 2 - 1) * TAPE_TILT : 0;
         return insertDayItem(day, {
           kind: "tape",
@@ -520,12 +525,14 @@ export function createCanvasService(
         notify();
       });
     },
-    async variation() {
-      return (await ctx.settings.get(VARIATION_KEY)) !== "off";
+    variation() {
+      return serial(readVariation);
     },
-    async setVariation(on) {
-      await ctx.settings.set(VARIATION_KEY, on ? "on" : "off");
-      notify();
+    setVariation(on) {
+      return serial(async () => {
+        await ctx.settings.set(VARIATION_KEY, on ? "on" : "off");
+        notify();
+      });
     },
     async view() {
       return (await ctx.settings.get(VIEW_KEY)) === "canvas" ? "canvas" : "cards";
