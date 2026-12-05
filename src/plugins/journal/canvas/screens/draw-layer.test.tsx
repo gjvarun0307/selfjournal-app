@@ -3,6 +3,12 @@ import { BackHandler, StyleSheet } from "react-native";
 import { GestureHandlerRootView, State } from "react-native-gesture-handler";
 import { createGestureController, fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 
+let mockFocused = true;
+jest.mock("expo-router", () => {
+  const { useEffect } = jest.requireActual("react");
+  return { useFocusEffect: (effect: () => void | (() => void)) => useEffect(() => (mockFocused ? effect() : undefined), [effect]) };
+});
+
 import { MAX_DOODLE_POINTS, PEN_SIZES, type DrawnStroke } from "../doodle";
 import { DrawLayer } from "./draw-layer";
 
@@ -163,6 +169,7 @@ describe("DrawLayer", () => {
     type Handler = Parameters<typeof BackHandler.addEventListener>[1];
     let handlers: Handler[] = [];
     beforeEach(() => {
+      mockFocused = true;
       handlers = [];
       jest.spyOn(BackHandler, "addEventListener").mockImplementation((_event, handler) => {
         handlers.push(handler);
@@ -180,6 +187,15 @@ describe("DrawLayer", () => {
       expect(onCancel).not.toHaveBeenCalled();
       await press("Done");
       expect(onDone.mock.calls[0][0]).toHaveLength(1);
+    });
+
+    it("is not registered while the screen is unfocused (a tab in the background never swallows Back)", async () => {
+      mockFocused = false;
+      const { onCancel } = await setup();
+      await draw([40, 80], [80, 120]);
+      expect(handlers).toHaveLength(0);
+      expect(await back()).toBe(false);
+      expect(onCancel).not.toHaveBeenCalled();
     });
 
     it("with nothing drawn yet, cancels draw mode", async () => {

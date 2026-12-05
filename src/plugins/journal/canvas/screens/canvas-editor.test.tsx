@@ -41,7 +41,13 @@ const mockGif = pickGif as jest.MockedFunction<typeof pickGif>;
 const mockPick = pickImages as jest.MockedFunction<typeof pickImages>;
 
 const mockPush = jest.fn();
-jest.mock("expo-router", () => ({ router: { push: (...args: unknown[]) => mockPush(...args) } }));
+jest.mock("expo-router", () => {
+  const { useEffect } = jest.requireActual("react");
+  return {
+    router: { push: (...args: unknown[]) => mockPush(...args) },
+    useFocusEffect: (effect: () => void | (() => void)) => useEffect(effect, [effect]),
+  };
+});
 
 const DAY = "2026-05-10";
 const OTHER_DAY = "2026-05-11";
