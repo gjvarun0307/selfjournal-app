@@ -51,6 +51,10 @@ export function JournalDayScreen({ initialDay }: { initialDay?: DayKey }) {
     setPicked(pastDay(initialDay, today));
   }
   const day = picked ?? today;
+  // A doodle is being drawn: the header sits just above the drawing surface, so it holds still meanwhile.
+  const [drawingNow, setDrawingNow] = useState(false);
+  if (useChanged(day)) setDrawingNow(false);
+  if (useChanged(locked) && locked) setDrawingNow(false);
 
   // The saved view; null until it loads, so neither body shows before then.
   const canvasService = useCanvas();
@@ -95,6 +99,7 @@ export function JournalDayScreen({ initialDay }: { initialDay?: DayKey }) {
 
   const goTo = (d: DayKey) => setPicked(d >= today ? null : d);
   const onToday = day === today;
+  const holding = drawingNow && inCanvas;
   const entries = loaded?.day === day ? loaded.entries : null;
   const target = space.xxl + space.sm;
 
@@ -119,11 +124,11 @@ export function JournalDayScreen({ initialDay }: { initialDay?: DayKey }) {
         style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", paddingHorizontal: space.sm, gap: space.xs }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
-          {navButton("Previous day", "chevron-back", () => goTo(shiftDay(day, -1)))}
+          {navButton("Previous day", "chevron-back", () => goTo(shiftDay(day, -1)), holding)}
           <Text accessibilityRole="header" style={{ color: colors.text, fontSize: font.title, fontWeight: "600" }}>
             {dayLabel(day, today)}
           </Text>
-          {navButton("Next day", "chevron-forward", () => goTo(shiftDay(day, 1)), onToday)}
+          {navButton("Next day", "chevron-forward", () => goTo(shiftDay(day, 1)), onToday || holding)}
         </View>
         <View
           testID="day-header-controls"
@@ -135,7 +140,8 @@ export function JournalDayScreen({ initialDay }: { initialDay?: DayKey }) {
                 key={v}
                 accessibilityRole="tab"
                 accessibilityLabel={v === "cards" ? "Cards" : "Canvas"}
-                accessibilityState={{ selected: view === v }}
+                accessibilityState={{ selected: view === v, disabled: holding }}
+                disabled={holding}
                 onPress={() => {
                   setViewState(v);
                   canvasService.setView(v).catch((e) => console.warn("[Journal] could not save the view", e));
@@ -145,6 +151,7 @@ export function JournalDayScreen({ initialDay }: { initialDay?: DayKey }) {
                   paddingVertical: space.sm,
                   borderRadius: radius.pill,
                   backgroundColor: view === v ? colors.accent : undefined,
+                  opacity: holding ? 0.35 : 1,
                 }}
               >
                 <Text style={{ color: view === v ? colors.accentText : colors.text, fontSize: font.small }}>
@@ -157,12 +164,15 @@ export function JournalDayScreen({ initialDay }: { initialDay?: DayKey }) {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Today"
+              accessibilityState={{ disabled: holding }}
+              disabled={holding}
               onPress={() => setPicked(null)}
               style={{
                 paddingHorizontal: space.lg,
                 paddingVertical: space.sm,
                 borderRadius: radius.pill,
                 backgroundColor: colors.surfaceAlt,
+                opacity: holding ? 0.35 : 1,
               }}
             >
               <Text style={{ color: colors.text, fontSize: font.small }}>Today</Text>
@@ -172,7 +182,7 @@ export function JournalDayScreen({ initialDay }: { initialDay?: DayKey }) {
       </View>
 
       {view === null ? null : inCanvas ? (
-        <CanvasEditor day={day} />
+        <CanvasEditor day={day} onDrawingChange={setDrawingNow} />
       ) : (
         <>
           <FlatList
