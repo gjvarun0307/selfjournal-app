@@ -1,6 +1,8 @@
 import type { EntryTypeDefinition } from "@/core/entry-types/types";
 import type { JournalEntry } from "../journal-service";
+import { TAPE_COLORS } from "@/theme/tokens";
 import { PAGE_MARGIN, rotatedBounds } from "./geometry";
+import { seededRandom } from "./rng";
 import { estimateTextHeight, FONT, itemKey } from "./text-size";
 import type { ItemKind, ItemStyle } from "./types";
 
@@ -26,6 +28,8 @@ export interface ArrangeInput {
   measured: Record<string, { w: number; h: number }>;
   /** Media id to width / height. */
   photoAspect: Record<string, number>;
+  /** D10: seeded tilts, and tape and corners for types that declare `canvas.corners`. Default false. */
+  variation?: boolean;
 }
 
 const MIN_HEIGHT = 0.25;
@@ -86,7 +90,9 @@ export function linkedSources(
 }
 
 export function arrange(templateId: string, input: ArrangeInput): { height: number; items: Placed[] } {
-  const { entry, type, frameW, measured, photoAspect } = input;
+  const { entry, type, frameW, measured, photoAspect, variation = false } = input;
+  const rng = variation ? seededRandom(entry.id) : null;
+  const corners = type?.canvas?.corners;
   const x0 = PAGE_MARGIN;
   const inner = Math.max(0.1, frameW - 2 * PAGE_MARGIN);
   const items: Placed[] = [];
@@ -100,6 +106,7 @@ export function arrange(templateId: string, input: ArrangeInput): { height: numb
   const tint = type?.card.tint;
   let noteCount = 0;
   let photoCount = 0;
+  let noteCornerDrawn = false;
 
   const photoH = (id: string, w: number) => w / (photoAspect[id] || DEFAULT_ASPECT);
 
@@ -112,6 +119,7 @@ export function arrange(templateId: string, input: ArrangeInput): { height: numb
     if (f.role === "title") {
       font = FONT.title;
       style = { role: "title" };
+      if (rng && corners && rng() < 0.5) style = { role: "title", corner: corners[Math.floor(rng() * corners.length)] };
       h = estimateTextHeight(f.text, w, font, false);
     } else if (f.role === "rating") {
       font = FONT.rating;
@@ -124,8 +132,13 @@ export function arrange(templateId: string, input: ArrangeInput): { height: numb
     } else {
       font = wideNote ? FONT.dayNote : FONT.note;
       style = tint ? { role: "note", tint } : { role: "note" };
-      h = estimateTextHeight(f.text, w, font, true);
-      rotation = SLIP_TILTS[noteCount++ % SLIP_TILTS.length];
+      h = estimateTextHeight(f.text, w, font, true, "hand");
+      rotation = rng ? (rng() * 2 - 1) * 2 : SLIP_TILTS[noteCount++ % SLIP_TILTS.length];
+      // No title item: the frame's one corner sticker goes on the first note slip (drawn right after its tilt).
+      if (rng && corners && titles.length === 0 && !noteCornerDrawn) {
+        noteCornerDrawn = true;
+        if (rng() < 0.5) style = { ...style, corner: corners[Math.floor(rng() * corners.length)] };
+      }
     }
     const m = measured[itemKey("field", f.key)];
     if (sameWidth(m, w)) h = m.h;
@@ -135,8 +148,13 @@ export function arrange(templateId: string, input: ArrangeInput): { height: numb
 
   function photo(id: string, x: number, y: number, w: number): number {
     const h = photoH(id, w);
-    const rotation = PHOTO_TILTS[photoCount++ % PHOTO_TILTS.length];
-    items.push({ kind: "photo", source: id, x, y, w, h, rotation, font: null, style: { role: "photo", mat: true } });
+    let rotation: number;
+    let style: ItemStyle = { role: "photo", mat: true };
+    if (rng) {
+      rotation = (rng() * 2 - 1) * 4;
+      if (corners && rng() < 0.5) style = { role: "photo", mat: true, tape: TAPE_COLORS[Math.floor(rng() * TAPE_COLORS.length)] };
+    } else rotation = PHOTO_TILTS[photoCount++ % PHOTO_TILTS.length];
+    items.push({ kind: "photo", source: id, x, y, w, h, rotation, font: null, style });
     return y + h;
   }
 

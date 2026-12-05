@@ -5,6 +5,7 @@ import { validateRewards } from "@/core/rewards/validate";
 import type { RewardSource } from "@/core/rewards/types";
 import { validateLifeStats } from "@/core/lifestats/validate";
 import type { LifeStatsSource } from "@/core/lifestats/types";
+import type { StickerSource } from "@/core/stickers/types";
 import { CORE_MIGRATIONS } from "@/core/db/core-migrations";
 import { runMigrations } from "@/core/db/migrations";
 import { scopedSettings } from "@/core/settings/app-settings";
@@ -53,6 +54,7 @@ export class PluginHost {
   private directory: PluginDirectory = {
     rewardSources: () => this.rewardSources(),
     lifeStatsSources: () => this.lifeStatsSources(),
+    stickerSources: () => this.stickerSources(),
     subscribe: (listener) => this.subscribe(listener),
   };
 
@@ -67,6 +69,20 @@ export class PluginHost {
         enabled: this.enabled.has(d.id),
         rewards,
         measure: () => rewards.measure(this.contextFor(d.id)),
+      });
+    }
+    return out;
+  }
+
+  private stickerSources(): StickerSource[] {
+    const out: StickerSource[] = [];
+    for (const d of this.defs.values()) {
+      if (!d.stickers) continue;
+      const stickers = d.stickers;
+      out.push({
+        pluginId: d.id,
+        enabled: this.enabled.has(d.id),
+        list: () => stickers.list(this.contextFor(d.id)),
       });
     }
     return out;

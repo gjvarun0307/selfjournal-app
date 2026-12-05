@@ -4,11 +4,13 @@ import type { DayKey } from "@/core/days/days";
 import type { Db } from "@/core/db/types";
 import type { EntryTypeDefinition } from "@/core/entry-types/types";
 import type { PluginContext } from "@/core/plugins/types";
+import { TAPE_COLORS, type TapeColor } from "@/theme/tokens";
 import { getJournalService } from "../journal-service";
+import { toDoodle, type DrawnStroke } from "./doodle";
 import { clampFrame, clampItem, contentBottom, fullyInside, pageHeight } from "./geometry";
 import { planReconcile, type ReconcilePlan } from "./reconcile";
 import { estimateTextHeight, FONT } from "./text-size";
-import type { CanvasDay, CanvasFrame, CanvasItem, ItemKind, ItemStyle, JournalView, Rect, Transform } from "./types";
+import { TAPE_HEIGHT, type CanvasDay, CanvasFrame, CanvasItem, ItemKind, ItemStyle, JournalView, Rect, StickerChoice, Transform } from "./types";
 
 /**
  * All calls run one at a time, loads included. Each mutation is one transaction and notifies subscribers once,
@@ -29,14 +31,25 @@ export interface CanvasService {
   hide(id: string): Promise<void>;
   showHidden(entryId: string): Promise<void>;
   /** A day text note centred on `at`, on top. The text is trimmed and must not be blank. */
-  addText(day: DayKey, body: string, at: { x: number; y: number }): Promise<CanvasItem>;
-  editText(id: string, body: string): Promise<void>;
+  addText(day: DayKey, body: string, at: { x: number; y: number }, hand?: boolean): Promise<CanvasItem>;
+  editText(id: string, body: string, hand?: boolean): Promise<void>;
   /** A day photo centred on `at`, on top; commits the (pending) media in the same transaction. */
   addPhoto(day: DayKey, mediaId: string, at: { x: number; y: number }): Promise<CanvasItem>;
-  /** Day items only. A day photo's media is removed after the delete commits. */
+  /** A day GIF centred on `at`, on top; commits the (pending) media in the same transaction. */
+  addGif(day: DayKey, mediaId: string, at: { x: number; y: number }): Promise<CanvasItem>;
+  /** Day items only. A day photo's or GIF's media is removed after the delete commits. */
   removeDayItem(id: string): Promise<void>;
   /** D6: the rendered height of a text item. Stored (and notified) only when it differs by more than 0.002. */
   reportHeight(id: string, h: number): Promise<void>;
+  /** A sticker centred on `at`, on top. Tilts in -8..8 degrees while variation is on. */
+  addSticker(day: DayKey, s: StickerChoice, at: { x: number; y: number }): Promise<CanvasItem>;
+  /** A washi tape strip centred on `at`, on top. Tilts in -12..12 degrees while variation is on. */
+  addTape(day: DayKey, color: TapeColor, at: { x: number; y: number }): Promise<CanvasItem>;
+  /** A doodle at the strokes' own place, on top; null (nothing added) when there are no points. */
+  addDoodle(day: DayKey, strokes: DrawnStroke[]): Promise<CanvasItem | null>;
+  /** Whether layouts vary a little (default on). */
+  variation(): Promise<boolean>;
+  setVariation(on: boolean): Promise<void>;
   view(): Promise<JournalView>;
   setView(v: JournalView): Promise<void>;
   subscribe(listener: () => void): () => void;
@@ -57,6 +70,11 @@ export function carriedBy(frame: Rect, items: CanvasItem[]): string[] {
 
 /** Journal setting holding the chosen view (D8). */
 const VIEW_KEY = "view";
+const VARIATION_KEY = "variation";
+const STICKER_SIZE = 0.18;
+const STICKER_TILT = 8;
+const TAPE_W = 0.36;
+const TAPE_TILT = 12;
 /** Window height / width when the caller doesn't say. */
 const DEFAULT_VIEWPORT_UNITS = 2;
 /** D6: a reported height is stored only when it differs by more than this. */
@@ -64,6 +82,7 @@ const HEIGHT_EPS = 0.002;
 const TEXT_W = 0.5;
 const PHOTO_W = 0.45;
 const DEFAULT_ASPECT = 4 / 3;
+const GIF_W = 0.45;
 
 interface FrameRow {
   entry_id: string;
@@ -130,15 +149,21 @@ const isEmpty = (p: ReconcilePlan) => Object.values(p).every((list: unknown[]) =
 export function createCanvasService(
   ctx: PluginContext,
   lookupType: (id: string) => EntryTypeDefinition | undefined,
-  opts: { now?(): number; randomId?(): string } = {},
+  opts: { now?(): number; randomId?(): string; random?(): number } = {},
 ): CanvasService {
   const now = opts.now ?? Date.now;
   const randomId = opts.randomId ?? (() => Crypto.randomUUID());
+  const random = opts.random ?? Math.random;
   const journal = getJournalService(ctx, lookupType);
   const listeners = new Set<() => void>();
   const notify = () => {
     for (const l of [...listeners]) l();
   };
+
+  /** The "Vary layouts a little" setting: on unless it was turned off (a failed read is the caller's). */
+  async function readVariation(): Promise<boolean> {
+    return (await ctx.settings.get(VARIATION_KEY)) !== "off";
+  }
 
   /**
    * Loads and mutations run one at a time: two overlapping reconciles never insert the same frame, and a
@@ -295,7 +320,8 @@ export function createCanvasService(
             if (info && info.width > 0 && info.height > 0) photoAspect[id] = info.width / info.height;
           }
         }
-        const plan = planReconcile({ entries, typeOf: lookupType, frames, items, photoAspect });
+        const variation = await readVariation();
+        const plan = planReconcile({ entries, typeOf: lookupType, frames, items, photoAspect, variation });
         if (!isEmpty(plan)) {
           await applyPlan(plan, items);
           ({ frames, items } = await readRows(day));
@@ -375,24 +401,30 @@ export function createCanvasService(
         notify();
       });
     },
-    addText(day, body, at) {
+    addText(day, body, at, hand = true) {
       return serial(async () => {
         const text = trimmed(body);
-        const h = estimateTextHeight(text, TEXT_W, FONT.dayNote, true);
+        const h = estimateTextHeight(text, TEXT_W, FONT.dayNote, true, hand ? "hand" : "app");
         return insertDayItem(day, {
           kind: "text",
           source: null,
           body: text,
-          style: { role: "note", tint: "sand" },
+          style: { role: "note", tint: "sand", hand },
           ...centred(at, TEXT_W, h, FONT.dayNote),
         });
       });
     },
-    editText(id, body) {
+    editText(id, body, hand) {
       return serial(async () => {
         const item = await dayItem(id);
         if (item.kind !== "text") throw new CanvasInvalidError("Only a text note has text to edit.");
-        await ctx.db.run("UPDATE journal_canvas_items SET body = ?, updated_at = ? WHERE id = ?", [trimmed(body), now(), id]);
+        const text = trimmed(body);
+        if (hand === undefined) {
+          await ctx.db.run("UPDATE journal_canvas_items SET body = ?, updated_at = ? WHERE id = ?", [text, now(), id]);
+        } else {
+          const style = JSON.stringify({ ...item.style, hand });
+          await ctx.db.run("UPDATE journal_canvas_items SET body = ?, style = ?, updated_at = ? WHERE id = ?", [text, style, now(), id]);
+        }
         notify();
       });
     },
@@ -400,12 +432,73 @@ export function createCanvasService(
       return serial(async () => {
         const info = await ctx.media.info(mediaId);
         if (!info) throw new CanvasInvalidError(`Photo "${mediaId}" not found.`);
+        if (!(await ctx.media.isPending(mediaId))) throw new CanvasInvalidError(`Photo "${mediaId}" is already in use.`);
         const aspect = info.width > 0 && info.height > 0 ? info.width / info.height : DEFAULT_ASPECT;
         return insertDayItem(
           day,
           { kind: "photo_day", source: mediaId, body: null, style: { role: "photo", mat: true }, ...centred(at, PHOTO_W, PHOTO_W / aspect, null) },
           (tx) => ctx.media.commit(tx, [mediaId]),
         );
+      });
+    },
+    addGif(day, mediaId, at) {
+      return serial(async () => {
+        const info = await ctx.media.info(mediaId);
+        if (!info) throw new CanvasInvalidError(`GIF "${mediaId}" not found.`);
+        if (!(await ctx.media.isPending(mediaId))) throw new CanvasInvalidError(`GIF "${mediaId}" is already in use.`);
+        const aspect = info.width > 0 && info.height > 0 ? info.width / info.height : DEFAULT_ASPECT;
+        return insertDayItem(
+          day,
+          { kind: "gif", source: mediaId, body: null, style: {}, ...centred(at, GIF_W, GIF_W / aspect, null) },
+          (tx) => ctx.media.commit(tx, [mediaId]),
+        );
+      });
+    },
+    addSticker(day, s, at) {
+      return serial(async () => {
+        const emoji = s.emoji.trim();
+        const label = s.label.trim();
+        if (emoji === "") throw new CanvasInvalidError("A sticker needs an emoji.");
+        if (label === "") throw new CanvasInvalidError("A sticker needs a name.");
+        const on = await readVariation();
+        const rotation = on ? (random() * 2 - 1) * STICKER_TILT : 0;
+        const style: ItemStyle = s.tier ? { label, tier: s.tier } : { label };
+        return insertDayItem(day, {
+          kind: "sticker",
+          source: s.source,
+          body: emoji,
+          style,
+          ...centred(at, STICKER_SIZE, STICKER_SIZE, null),
+          rotation,
+        });
+      });
+    },
+    addTape(day, color, at) {
+      return serial(async () => {
+        if (!TAPE_COLORS.includes(color)) throw new CanvasInvalidError(`Unknown tape colour "${color}".`);
+        const on = await readVariation();
+        const rotation = on ? (random() * 2 - 1) * TAPE_TILT : 0;
+        return insertDayItem(day, {
+          kind: "tape",
+          source: null,
+          body: null,
+          style: { tape: color },
+          ...centred(at, TAPE_W, TAPE_HEIGHT, null),
+          rotation,
+        });
+      });
+    },
+    addDoodle(day, strokes) {
+      return serial(async () => {
+        const d = toDoodle(strokes);
+        if (!d) return null;
+        return insertDayItem(day, {
+          kind: "doodle",
+          source: null,
+          body: JSON.stringify(d.body),
+          style: {},
+          ...clampItem({ ...d.box, rotation: 0, font: null }),
+        });
       });
     },
     removeDayItem(id) {
@@ -415,9 +508,9 @@ export function createCanvasService(
           await tx.run("DELETE FROM journal_canvas_items WHERE id = ?", [id]);
         });
         try {
-          if (item.kind === "photo_day" && item.source) await ctx.media.remove([item.source]);
+          if ((item.kind === "photo_day" || item.kind === "gif") && item.source) await ctx.media.remove([item.source]);
         } catch (e) {
-          console.warn("[Journal] could not remove a canvas photo", e);
+          console.warn("[Journal] could not remove a canvas photo or GIF", e);
         } finally {
           notify();
         }
@@ -429,6 +522,15 @@ export function createCanvasService(
         if (!(h > 0) || !Number.isFinite(h)) throw new CanvasInvalidError(`A height must be positive, not ${h}.`);
         if (Math.abs(item.h - h) <= HEIGHT_EPS) return;
         await ctx.db.run("UPDATE journal_canvas_items SET h = ?, updated_at = ? WHERE id = ?", [h, now(), id]);
+        notify();
+      });
+    },
+    variation() {
+      return serial(readVariation);
+    },
+    setVariation(on) {
+      return serial(async () => {
+        await ctx.settings.set(VARIATION_KEY, on ? "on" : "off");
         notify();
       });
     },

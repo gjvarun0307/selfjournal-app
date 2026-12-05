@@ -2,7 +2,7 @@ import type { EntryTypeDefinition } from "@/core/entry-types/types";
 import type { JournalEntry } from "../journal-service";
 import { rotatedBounds } from "./geometry";
 import { arrange, linkedSources, type Placed } from "./templates";
-import { itemKey } from "./text-size";
+import { estimateTextHeight, itemKey } from "./text-size";
 
 const types: Record<string, EntryTypeDefinition> = {
   game: {
@@ -190,6 +190,16 @@ describe("arrange details", () => {
     expect(note.style).toEqual({ role: "note", tint: "lilac" });
   });
 
+  it("note slips are estimated in the hand face", () => {
+    const probe = arrange("game", input("game")).items.find((p) => p.source === "remember")!;
+    // exactly as many characters as the hand face fits on one line: the app face would need two
+    const text = "x".repeat(Math.floor(probe.w / (probe.font! * 0.42)));
+    const entry = { ...entryFor("game"), fields: { ...FILLED.game, remember: text } };
+    const note = arrange("game", { ...input("game"), entry }).items.find((p) => p.source === "remember")!;
+    expect(note.h).toBeCloseTo(estimateTextHeight(text, note.w, note.font!, true, "hand"), 9);
+    expect(note.h).toBeLessThan(estimateTextHeight(text, note.w, note.font!, true, "app"));
+  });
+
   it("falls back to raw fields when the type is unknown", () => {
     const entry: JournalEntry = {
       ...entryFor("game"), typeId: "gone.type", fields: { b: "text", a: 5, c: 0, d: "  " }, photoIds: ["m0"],
@@ -234,5 +244,89 @@ describe("arrange details", () => {
   it("skips empty values and legacy keys in linkedSources", () => {
     const entry = { ...entryFor("game"), fields: { game: "G", hours: 0, rating: 0, remember: "", legacy: "x" }, photoIds: [] };
     expect(linkedSources(entry, types.game)).toEqual([{ kind: "field", source: "game" }]);
+  });
+
+  describe("variation", () => {
+    const withCorners: EntryTypeDefinition = { ...types.game, canvas: { corners: ["A", "B", "C"] } };
+    const ids = Array.from({ length: 12 }, (_, i) => `entry-${i}`);
+    const run = (id: string, o: { type?: EntryTypeDefinition; templateId?: string; variation?: boolean } = {}) =>
+      arrange(o.templateId ?? "game", {
+        ...input("game", { type: o.type ?? types.game, variation: o.variation ?? true }),
+        entry: { ...entryFor("game"), id },
+      });
+
+    it("variation off keeps the fixed cycles", () => {
+      const { items } = run("entry-1", { type: withCorners, variation: false });
+      expect(items.filter((p) => p.kind === "photo").map((p) => p.rotation)).toEqual([-3, 2, -2]);
+      expect(items.find((p) => p.source === "remember")!.rotation).toBe(-1.5);
+      expect(items.every((p) => p.style.tape === undefined && p.style.corner === undefined)).toBe(true);
+      expect(arrange("game", input("game", { type: withCorners }))).toEqual(
+        arrange("game", input("game", { type: withCorners, variation: false })),
+      );
+    });
+
+    it("variation on: tilts stay in range, the same entry repeats, two entries differ", () => {
+      for (const id of ids) {
+        for (const p of run(id).items) {
+          if (p.kind === "photo") expect(Math.abs(p.rotation)).toBeLessThanOrEqual(4);
+          else if (p.style.role === "note") expect(Math.abs(p.rotation)).toBeLessThanOrEqual(2);
+        }
+      }
+      expect(run("entry-1")).toEqual(run("entry-1"));
+      const tilts = (id: string) => run(id).items.map((p) => p.rotation);
+      expect(tilts("entry-1")).not.toEqual(tilts("entry-2"));
+    });
+
+    it("a type with corners gets tape and corners per the seed; one without gets neither", () => {
+      const taped = new Set<string>();
+      let corners = 0;
+      let untaped = 0;
+      for (const id of ids) {
+        const { items } = run(id, { type: withCorners });
+        for (const p of items) {
+          if (p.kind === "photo") {
+            if (p.style.tape) {
+              taped.add(p.style.tape);
+              expect(p.style).toEqual({ role: "photo", mat: true, tape: p.style.tape });
+            } else untaped++;
+          }
+        }
+        const title = items.find((p) => p.style.role === "title")!;
+        if (title.style.corner) {
+          corners++;
+          expect(["A", "B", "C"]).toContain(title.style.corner);
+        }
+      }
+      expect(taped.size).toBeGreaterThan(0);
+      expect(untaped).toBeGreaterThan(0);
+      expect(corners).toBeGreaterThan(0);
+      expect(corners).toBeLessThan(ids.length);
+      for (const id of ids) {
+        for (const p of run(id).items) expect(p.style.tape === undefined && p.style.corner === undefined).toBe(true);
+        const slip = arrange("slip", { ...input("slip", { variation: true }), entry: { ...entryFor("slip"), id } });
+        expect(slip.items.every((p) => p.style.tape === undefined && p.style.corner === undefined)).toBe(true);
+      }
+    });
+
+    it("a type without a title puts its corner on the first note slip", () => {
+      const untitled: EntryTypeDefinition = { ...types.day, canvas: { corners: ["A", "B"] } };
+      const entry = (id: string): JournalEntry => ({ ...entryFor("day"), id, fields: { text: LONG }, photoIds: [] });
+      const runDay = (id: string) =>
+        arrange("day", { entry: entry(id), type: untitled, frameW: FRAME_W, measured: {}, photoAspect: {}, variation: true });
+      let withCorner = 0;
+      for (let i = 0; i < 12; i++) {
+        const { items } = runDay(`d${i}`);
+        const cornered = items.filter((p) => p.style.corner !== undefined);
+        expect(cornered.length).toBeLessThanOrEqual(1);
+        if (cornered.length === 1) {
+          withCorner++;
+          expect(cornered[0]).toBe(items.find((p) => p.style.role === "note"));
+          expect(["A", "B"]).toContain(cornered[0].style.corner);
+        }
+        expect(runDay(`d${i}`).items).toEqual(items);
+      }
+      expect(withCorner).toBeGreaterThan(0);
+      expect(withCorner).toBeLessThan(12);
+    });
   });
 });

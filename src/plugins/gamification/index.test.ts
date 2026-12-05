@@ -136,6 +136,26 @@ describe("gamification plugin", () => {
     expect(await unlocked()).toEqual(["w.one", "w.two", "w.three", "w.platinum"]);
   });
 
+  it("stickers lists every unlock newest first, quiet and platinum included", async () => {
+    const { host, setCount } = await setup();
+    setCount(1);
+    await host.contextFor("w").bus.emit("wire.recheck", { id: "x" });
+    await gamificationSettled();
+    jest.setSystemTime(new Date(2026, 11, 2, 12, 0));
+    setCount(3);
+    await host.contextFor("w").bus.emit("wire.recheck", { id: "x" });
+    await gamificationSettled();
+    const ctx = host.contextFor("gamification");
+    const stickers = await gamificationPlugin.stickers!.list(ctx);
+    const unlocks = await getGamificationService(host.contextFor("gamification")).unlocks();
+    expect(stickers).toEqual(
+      unlocks.map((u) => ({ id: u.achievementId, emoji: u.icon, label: u.title, tier: u.tier, day: u.day })),
+    );
+    expect(stickers.map((s) => s.id)).toEqual(expect.arrayContaining(["w.one", "w.two", "w.three", "w.platinum"]));
+    expect(stickers[stickers.length - 1]).toMatchObject({ id: "w.one", day: "2026-12-01", tier: "bronze", emoji: "🥉", label: "One" });
+    expect(stickers[0].day).toBe("2026-12-02");
+  });
+
   it("cleanup removes the AppState and directory listeners", async () => {
     const { host, measure } = await setup();
     await host.setEnabled("gamification", false);

@@ -22,6 +22,8 @@ A plugin can add journal entry types with `PluginDefinition.entryTypes`; Journal
 - `photos: true` shows the photo picker. `titleField` names the `text` field used as the card title.
 - `card: { variant: "cover" | "note", tint }`: `cover` shows the first photo big, `note` is text-only; `tint` is one of `sky`, `sage`, `peach`, `lilac`, `sand`, `mint`.
 - `templateId` is the canvas template id (used by the future Canvas view); pick a stable short string.
+- `canvas: { corners }` (optional, 1-6 non-empty strings, usually emoji): opts the type in to a corner sticker on its title and washi tape on its photos in the canvas, picked per entry when layout variation is on. Types without it get tilts only.
+- `unit` on a `number` field (optional, 1-6 chars, e.g. `"h"`): shown after the value, as "62 h".
 - Entries of a type still list, open and delete if your plugin is later turned off.
 - `startRoute` (optional): when the user picks your type in Journal's type picker, Journal pushes `{ pathname: startRoute, params: { day, typeId } }` instead of its editor. Use it when your plugin must ask something first (Habits' `habits.win` opens `/habits/win`, a picker of today's done habits; both Recovery types open `/recovery/pick`, which reads `typeId` to know which editor to hand off to), then hand off to the editor with `newEntryHref`. A route that serves one type can ignore `typeId`.
 
@@ -33,6 +35,10 @@ A plugin can add XP and achievements with `PluginDefinition.rewards` (`RewardsCo
 - `platinum: { title, description, icon }` (optional) names the plugin's platinum trophy, earned with all its non-hidden achievements.
 - `quiet: true` (optional): your unlocks (platinum too) still count, give XP, emit `gamification.unlocked` and show in the trophy case, but never as a banner. Life stats uses it (no rank-up banners).
 - Things only ever go up: never delete or lower anything in response to an untick, slip or deletion.
+
+## Contributing stickers
+A plugin can offer stickers for the Journal canvas with `PluginDefinition.stickers` (`StickerContribution`, `src/core/stickers/types.ts`); Journal lists them through `ctx.plugins.stickerSources()` (enabled sources only) without importing your plugin.
+- `list(ctx)` returns `{ id, emoji, label, tier?, day? }` items, in the order the tray should show them. `day` is when it was earned; the tray lists that day's first. Read only your own tables.
 
 ## Contributing Life stats actions
 A plugin can feed Life stats with `PluginDefinition.lifeStats` (`LifeStatsContribution`, `src/core/lifestats/types.ts`); Life stats lists them through `ctx.plugins.lifeStatsSources()` without importing your plugin. The host validates them like rewards.

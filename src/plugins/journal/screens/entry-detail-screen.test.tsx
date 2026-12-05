@@ -60,7 +60,7 @@ describe("EntryDetailScreen", () => {
     expect(await screen.findByText("Hades")).toBeTruthy();
     expect(screen.getByText("Game")).toBeTruthy();
     expect(screen.getByText("Hours played")).toBeTruthy();
-    expect(screen.getByText("2.5")).toBeTruthy();
+    expect(screen.getByText("2.5 h")).toBeTruthy();
     expect(screen.getByLabelText("4 of 5 stars")).toBeTruthy();
     expect(screen.queryByText("What I want to remember")).toBeNull();
     expect(mockTitle).toHaveBeenLastCalledWith("Game cleared");

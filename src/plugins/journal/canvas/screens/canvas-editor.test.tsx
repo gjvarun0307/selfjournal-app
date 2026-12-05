@@ -9,7 +9,8 @@ import { createTestServices } from "@/core/test-services";
 import { ALL_PLUGINS } from "@/plugins";
 import { tokens } from "@/theme/tokens";
 import { getJournalService } from "../../journal-service";
-import { pickImages } from "../../pick-images";
+import { MediaNotGifError, MediaTooLargeError } from "@/core/media/types";
+import { pickGif, pickImages } from "../../pick-images";
 import { getCanvasService } from "../canvas-service";
 import { itemAt } from "../geometry";
 import { CanvasEditor, EMPTY_CANVAS_COPY } from "./canvas-editor";
@@ -35,11 +36,18 @@ jest.mock("@/core/notifications/notifier", () => ({
   },
 }));
 
-jest.mock("../../pick-images", () => ({ pickImages: jest.fn() }));
+jest.mock("../../pick-images", () => ({ pickImages: jest.fn(), pickGif: jest.fn() }));
+const mockGif = pickGif as jest.MockedFunction<typeof pickGif>;
 const mockPick = pickImages as jest.MockedFunction<typeof pickImages>;
 
 const mockPush = jest.fn();
-jest.mock("expo-router", () => ({ router: { push: (...args: unknown[]) => mockPush(...args) } }));
+jest.mock("expo-router", () => {
+  const { useEffect } = jest.requireActual("react");
+  return {
+    router: { push: (...args: unknown[]) => mockPush(...args) },
+    useFocusEffect: (effect: () => void | (() => void)) => useEffect(effect, [effect]),
+  };
+});
 
 const DAY = "2026-05-10";
 const OTHER_DAY = "2026-05-11";
@@ -57,6 +65,7 @@ beforeEach(() => {
   mockLocked = false;
   mockPush.mockClear();
   mockPick.mockReset();
+  mockGif.mockReset();
 });
 
 async function setup() {
@@ -68,20 +77,20 @@ async function setup() {
   const lookup = (id: string) => host.entryType(id);
   const journal = getJournalService(ctx, lookup);
   const canvas = getCanvasService(ctx, lookup);
-  const tree = (day = DAY) => (
+  const tree = (day = DAY, onDrawingChange?: (drawing: boolean) => void) => (
     <GestureHandlerRootView>
       <AppProvider boot={() => Promise.resolve(services)}>
-        <CanvasEditor day={day} />
+        <CanvasEditor day={day} onDrawingChange={onDrawingChange} />
       </AppProvider>
     </GestureHandlerRootView>
   );
-  const show = async (day = DAY) => {
-    await render(tree(day));
+  const show = async (day = DAY, onDrawingChange?: (drawing: boolean) => void) => {
+    await render(tree(day, onDrawingChange));
     await screen.findByTestId("canvas-page");
   };
   /** Reads the stored item back; the service runs calls in order, so this waits for any write before it. */
   const item = async (id: string) => (await canvas.load(DAY)).items.find((i) => i.id === id);
-  return { journal, canvas, tree, show, item, media: core.media };
+  return { journal, canvas, tree, show, item, media: core.media, db: ctx.db };
 }
 
 const gesture = (testID: string, events: Parameters<typeof fireGestureHandler>[1] = []) =>
@@ -702,6 +711,281 @@ describe("CanvasEditor", () => {
       warn.mockRestore();
     });
 
+    it("the switch reads the setting and toggles it; the page reloads", async () => {
+      const { canvas, show } = await setup();
+      await canvas.setVariation(false);
+      await show();
+      await press("Add to the page");
+      const sw = await screen.findByLabelText("Vary layouts a little");
+      await waitFor(() => expect(screen.getByLabelText("Vary layouts a little").props.value).toBe(false));
+      const load = jest.spyOn(canvas, "load");
+      await fireEvent(sw, "valueChange", true);
+      expect(screen.getByLabelText("Vary layouts a little").props.value).toBe(true);
+      expect(await canvas.variation()).toBe(true);
+      await settle();
+      expect(load).toHaveBeenCalled();
+    });
+
+    it("a failed setVariation rolls the switch back", async () => {
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+      const { canvas, show } = await setup();
+      await show();
+      await press("Add to the page");
+      await waitFor(() => expect(screen.getByLabelText("Vary layouts a little").props.value).toBe(true));
+      jest.spyOn(canvas, "setVariation").mockRejectedValue(new Error("db"));
+      await fireEvent(screen.getByLabelText("Vary layouts a little"), "valueChange", false);
+      await waitFor(() => expect(screen.getByLabelText("Vary layouts a little").props.value).toBe(true));
+      expect(warn).toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    it("a toggle before the first read isn't overwritten", async () => {
+      const { canvas, show } = await setup();
+      let release!: (on: boolean) => void;
+      jest.spyOn(canvas, "variation").mockReturnValue(new Promise<boolean>((r) => (release = r)));
+      await show();
+      await press("Add to the page");
+      await fireEvent(await screen.findByLabelText("Vary layouts a little"), "valueChange", false);
+      await act(async () => release(true));
+      expect(screen.getByLabelText("Vary layouts a little").props.value).toBe(false);
+    });
+
+    describe("GIF row", () => {
+      const gifBytes = () => {
+        const b = new Uint8Array(64);
+        b.set(Buffer.from("GIF89a"), 0);
+        b[6] = 200;
+        b[8] = 100;
+        return b;
+      };
+
+      it("GIF row: picks, imports, adds and selects", async () => {
+        const { canvas, media, show } = await setup();
+        (media as import("@/core/media/test-media").TestMedia).prep.sources.set("file:///cache/g.gif", gifBytes());
+        mockGif.mockResolvedValue("file:///cache/g.gif");
+        await show();
+        await press("Add to the page");
+        await press("GIF");
+        await waitFor(() => expect(screen.getByLabelText("GIF").props.accessibilityState).toMatchObject({ selected: true }));
+        const { items } = await canvas.load(DAY);
+        expect(items).toHaveLength(1);
+        expect(items[0]).toMatchObject({ kind: "gif", entryId: null, w: 0.45 });
+        expect(items[0].x + items[0].w / 2).toBeCloseTo(0.5, 6);
+      });
+
+      it("not-GIF copy shown", async () => {
+        const { canvas, media, show } = await setup();
+        mockGif.mockResolvedValue("file:///cache/p.jpg");
+        jest.spyOn(media, "importGif").mockRejectedValue(new MediaNotGifError());
+        const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+        await show();
+        await press("Add to the page");
+        await press("GIF");
+        expect(await screen.findByText("That file isn't a GIF. Use Photo for still pictures.")).toBeTruthy();
+        expect((await canvas.load(DAY)).items).toHaveLength(0);
+        warn.mockRestore();
+      });
+
+      it("too-big copy shown", async () => {
+        const { canvas, media, show } = await setup();
+        mockGif.mockResolvedValue("file:///cache/big.gif");
+        jest.spyOn(media, "importGif").mockRejectedValue(new MediaTooLargeError());
+        const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+        await show();
+        await press("Add to the page");
+        await press("GIF");
+        expect(await screen.findByText("That GIF is too big for the page (8 MB at most).")).toBeTruthy();
+        expect((await canvas.load(DAY)).items).toHaveLength(0);
+        warn.mockRestore();
+      });
+
+      it("addGif failure removes the imported media", async () => {
+        const { canvas, media, show } = await setup();
+        (media as import("@/core/media/test-media").TestMedia).prep.sources.set("file:///cache/g.gif", gifBytes());
+        mockGif.mockResolvedValue("file:///cache/g.gif");
+        const remove = jest.spyOn(media, "remove");
+        jest.spyOn(canvas, "addGif").mockRejectedValue(new Error("db"));
+        const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+        await show();
+        await press("Add to the page");
+        await press("GIF");
+        expect(await screen.findByText("That GIF couldn't be opened just now.")).toBeTruthy();
+        expect(remove).toHaveBeenCalledTimes(1);
+        expect(remove.mock.calls[0][0]).toHaveLength(1);
+        warn.mockRestore();
+      });
+    });
+
+    describe("draw mode", () => {
+      // The page is hidden from TalkBack while drawing.
+      const scrolls = () => screen.getByTestId("canvas-scroll", HIDDEN).props.scrollEnabled !== false;
+      const startDrawing = async () => {
+        await press("Add to the page");
+        await press("Doodle");
+      };
+      const draw = (...pts: [number, number][]) =>
+        act(async () =>
+          fireGestureHandler(getByGestureTestId("draw-pan"), [
+            { state: State.BEGAN, x: pts[0][0], y: pts[0][1] },
+            // Every point is an ACTIVE event (a state the helper fills in itself would be at 0, 0).
+      ...pts.map(([x, y]) => ({ state: State.ACTIVE, x, y })),
+            { state: State.END, x: pts[pts.length - 1][0], y: pts[pts.length - 1][1] },
+          ]),
+        );
+
+      it("the Doodle row says it draws with one finger", async () => {
+        const { show } = await setup();
+        await show();
+        await press("Add to the page");
+        expect(screen.getByLabelText("Doodle").props.accessibilityHint).toBe("Draws with one finger. It can't be used with TalkBack.");
+      });
+
+      it("Doodle row enters draw mode and turns page scroll off", async () => {
+        const { canvas, show } = await setup();
+        const note = await canvas.addText(DAY, "Selected", { x: 0.5, y: 0.3 });
+        await show();
+        await tap(note.id);
+        expect(screen.getByLabelText("To front")).toBeTruthy();
+        expect(scrolls()).toBe(true);
+        await startDrawing();
+        expect(screen.queryByLabelText("Text note")).toBeNull();
+        expect(scrolls()).toBe(false);
+        expect(screen.getByLabelText("Undo")).toBeTruthy();
+        // The selection goes, and the + button and the selection bar are hidden while drawing.
+        expect(screen.queryByLabelText("To front")).toBeNull();
+        expect(screen.queryByLabelText("Add to the page")).toBeNull();
+        // The page under the layer is hidden from TalkBack.
+        expect(screen.getByLabelText("Note: Selected", HIDDEN).props.accessibilityState).toMatchObject({ selected: false });
+        expect(screen.queryByLabelText("Note: Selected")).toBeNull();
+      });
+
+      it("reports draw mode starting and ending, by Cancel or by Done", async () => {
+        const { show } = await setup();
+        const changes: boolean[] = [];
+        await show(DAY, (d) => changes.push(d));
+        expect(changes).toEqual([]);
+        await startDrawing();
+        expect(changes).toEqual([true]);
+        await press("Cancel");
+        expect(changes).toEqual([true, false]);
+        await startDrawing();
+        await draw([40, 80], [80, 120]);
+        await press("Done");
+        expect(changes).toEqual([true, false, true, false]);
+      });
+
+      it("Done adds the doodle and selects it", async () => {
+        const { canvas, show } = await setup();
+        await show();
+        const scroll = screen.getByTestId("canvas-scroll");
+        await fireEvent(scroll, "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 600 } } });
+        await fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { x: 0, y: 200 } } });
+        await startDrawing();
+        await draw([40, 80], [80, 120], [120, 160]);
+        await press("Done");
+        await waitFor(() => expect(screen.getByLabelText("Doodle").props.accessibilityState).toMatchObject({ selected: true }));
+        expect(screen.queryByLabelText("Undo")).toBeNull();
+        expect(scrolls()).toBe(true);
+        expect(screen.getByLabelText("To front")).toBeTruthy();
+        const { items } = await canvas.load(DAY);
+        expect(items).toHaveLength(1);
+        expect(items[0]).toMatchObject({ kind: "doodle", entryId: null });
+        // Drawn from (0.1, 0.7) to (0.3, 0.9) on the page: 200 px scrolled is 0.5 page units down.
+        expect(items[0].x + items[0].w / 2).toBeCloseTo(0.2, 6);
+        expect(items[0].y + items[0].h / 2).toBeCloseTo(0.8, 6);
+      });
+
+      it("a scroll the page makes while draw mode starts moves the drawing with it", async () => {
+        // On the device: at a bottom-clamped scroll, the selection bar going away let the page grow, and
+        // the scroll view clamped its offset back; the doodle landed that far below where it was drawn.
+        const { canvas, show } = await setup();
+        await show();
+        const scroll = screen.getByTestId("canvas-scroll");
+        await fireEvent(scroll, "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 600 } } });
+        await fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { x: 0, y: 200 } } });
+        await startDrawing();
+        await fireEvent.scroll(screen.getByTestId("canvas-scroll", HIDDEN), { nativeEvent: { contentOffset: { x: 0, y: 120 } } });
+        await draw([40, 80], [80, 120], [120, 160]);
+        await press("Done");
+        await waitFor(() => expect(screen.getByLabelText("Doodle").props.accessibilityState).toMatchObject({ selected: true }));
+        const { items } = await canvas.load(DAY);
+        // Drawn from y 80 to 160 px on the layer, 120 px scrolled: (120 + 120) / 400.
+        expect(items[0].y + items[0].h / 2).toBeCloseTo(0.6, 6);
+      });
+
+      it("Done with no strokes adds nothing and leaves draw mode", async () => {
+        const { canvas, show } = await setup();
+        await show();
+        await startDrawing();
+        await press("Done");
+        await settle();
+        expect(screen.queryByLabelText("Undo")).toBeNull();
+        expect(scrolls()).toBe(true);
+        expect(screen.getByLabelText("Add to the page")).toBeTruthy();
+        expect((await canvas.load(DAY)).items).toHaveLength(0);
+      });
+
+      it("Cancel leaves draw mode without saving", async () => {
+        const { canvas, show } = await setup();
+        await show();
+        await startDrawing();
+        await draw([40, 80], [80, 120]);
+        await press("Cancel");
+        await settle();
+        expect(screen.queryByLabelText("Undo")).toBeNull();
+        expect(scrolls()).toBe(true);
+        expect((await canvas.load(DAY)).items).toHaveLength(0);
+      });
+
+      it("lock discards strokes", async () => {
+        const { canvas, show, tree } = await setup();
+        const addDoodle = jest.spyOn(canvas, "addDoodle");
+        await show();
+        await startDrawing();
+        await draw([40, 80], [80, 120]);
+        mockLocked = true;
+        await screen.rerender(tree());
+        expect(screen.queryByLabelText("Undo")).toBeNull();
+        expect(scrolls()).toBe(true);
+        mockLocked = false;
+        await screen.rerender(tree());
+        await settle();
+        expect(screen.queryByLabelText("Undo")).toBeNull();
+        expect(addDoodle).not.toHaveBeenCalled();
+        expect((await canvas.load(DAY)).items).toHaveLength(0);
+      });
+
+      it("day change discards strokes", async () => {
+        const { canvas, show, tree } = await setup();
+        const addDoodle = jest.spyOn(canvas, "addDoodle");
+        await show();
+        await startDrawing();
+        await draw([40, 80], [80, 120]);
+        await screen.rerender(tree(OTHER_DAY));
+        await screen.findByTestId("canvas-page");
+        expect(screen.queryByLabelText("Undo")).toBeNull();
+        expect(scrolls()).toBe(true);
+        await settle();
+        expect(addDoodle).not.toHaveBeenCalled();
+        expect((await canvas.load(DAY)).items).toHaveLength(0);
+        expect((await canvas.load(OTHER_DAY)).items).toHaveLength(0);
+      });
+
+      it("corrupt doodle renders empty, deletes", async () => {
+        const { canvas, show, item, db } = await setup();
+        const added = (await canvas.addDoodle(DAY, [{ pen: "ink", width: 0.012, pts: [0.2, 0.3, 0.4, 0.5] }]))!;
+        await db.run("UPDATE journal_canvas_items SET body = ? WHERE id = ?", ["{", added.id]);
+        await show();
+        expect(screen.getByTestId(`canvas-item-${added.id}`, HIDDEN)).toBeTruthy();
+        expect(screen.queryByTestId("doodle-stroke-0", HIDDEN)).toBeNull();
+        await tap(added.id);
+        expect(screen.getByLabelText("Doodle").props.accessibilityState).toMatchObject({ selected: true });
+        await press("Delete");
+        await press("Delete");
+        expect(await item(added.id)).toBeUndefined();
+      });
+    });
+
     it("+ → Entry opens a new entry for the day", async () => {
       const { show } = await setup();
       await show();
@@ -719,6 +1003,50 @@ describe("CanvasEditor", () => {
       mockLocked = true;
       await screen.rerender(tree());
       expect(screen.queryByLabelText("Text note")).toBeNull();
+    });
+
+    it("+ → Sticker opens the tray; a pick adds at the visible centre and selects it", async () => {
+      const { canvas, show } = await setup();
+      await show();
+      await press("Add to the page");
+      await press("Sticker");
+      expect(screen.queryByLabelText("Text note")).toBeNull();
+      await press("Sticker, Blossom");
+      await waitFor(() =>
+        expect(screen.getByLabelText("Sticker, Blossom").props.accessibilityState).toMatchObject({ selected: true }),
+      );
+      const { items } = await canvas.load(DAY);
+      expect(items).toHaveLength(1);
+      expect(items[0]).toMatchObject({ kind: "sticker", body: "🌸", entryId: null });
+      expect(items[0].x + items[0].w / 2).toBeCloseTo(0.5, 6);
+      expect(screen.queryByLabelText("Achievements")).toBeNull();
+    });
+
+    it("+ → Washi tape opens the picker; a pick adds tape at the centre, selected", async () => {
+      const { canvas, show } = await setup();
+      await show();
+      await press("Add to the page");
+      await press("Washi tape");
+      expect(screen.queryByLabelText("Text note")).toBeNull();
+      await press("Washi tape, sage");
+      await waitFor(() =>
+        expect(screen.getAllByLabelText("Washi tape, sage").some((n) => n.props.accessibilityState?.selected)).toBe(true),
+      );
+      const { items } = await canvas.load(DAY);
+      expect(items).toHaveLength(1);
+      expect(items[0]).toMatchObject({ kind: "tape", style: { tape: "sage" }, entryId: null });
+      expect(items[0].x + items[0].w / 2).toBeCloseTo(0.5, 6);
+    });
+
+    it("lock closes the sticker tray", async () => {
+      const { show, tree } = await setup();
+      await show();
+      await press("Add to the page");
+      await press("Sticker");
+      expect(screen.getByLabelText("Achievements")).toBeTruthy();
+      mockLocked = true;
+      await screen.rerender(tree());
+      expect(screen.queryByLabelText("Achievements")).toBeNull();
     });
 
     it("lock closes the note sheet and clears selection", async () => {
