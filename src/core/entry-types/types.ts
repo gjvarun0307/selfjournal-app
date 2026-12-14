@@ -5,6 +5,8 @@ export interface EntryField {
   kind: EntryFieldKind;
   required?: boolean;
   placeholder?: string;
+  /** Number fields only, 1-6 chars: shown after the value ("62 h"). */
+  unit?: string;
 }
 export type CardVariant = "cover" | "note";
 export type CardTint = "sky" | "sage" | "peach" | "lilac" | "sand" | "mint";
@@ -23,6 +25,8 @@ export interface EntryTypeDefinition {
    * route can start several types; a route that serves only one type may ignore `typeId`.
    */
   startRoute?: string;
+  /** Canvas decoration. `corners` (1-6 emoji or short strings) opts in to a corner sticker on the title and tape on photos. */
+  canvas?: { corners?: string[] };
 }
 export type EntryFieldValue = string | number | null;
 export type EntryFields = Record<string, EntryFieldValue>;

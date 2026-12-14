@@ -63,6 +63,12 @@ export function createMemoryMediaFiles(): MemoryMediaFiles {
 export interface FakeImagePrep extends ImagePrep {
   prepared: { uri: string; maxEdge: number; bytes: Uint8Array; width: number; height: number }[];
   discarded: string[];
+  /** Source bytes `readBytes` returns per uri; an unknown uri reads as JPEG-like bytes. */
+  sources: Map<string, Uint8Array>;
+  /** File sizes `size` reports per uri (unset = unknown). */
+  sizes: Map<string, number>;
+  /** Every uri `readBytes` was asked for. */
+  reads: string[];
   /** How many times `sweepTemp` ran. */
   tempSweeps: number;
   /** When set, `prepare` waits for it, so a test can hold an import mid-flight. */
@@ -77,6 +83,9 @@ export function createFakeImagePrep(): FakeImagePrep {
   const prep: FakeImagePrep = {
     prepared: [],
     discarded: [],
+    sources: new Map(),
+    sizes: new Map(),
+    reads: [],
     tempSweeps: 0,
     async prepare(uri, maxEdge) {
       if (prep.gate) await prep.gate;
@@ -87,6 +96,13 @@ export function createFakeImagePrep(): FakeImagePrep {
       const bytes = new Uint8Array([...FAKE_JPEG_PREFIX, 0xe0, n & 0xff, maxEdge & 0xff, ...Buffer.from(uri)]);
       prep.prepared.push({ uri, maxEdge, bytes, width, height });
       return { bytes, width, height };
+    },
+    async size(uri) {
+      return prep.sizes.get(uri) ?? null;
+    },
+    async readBytes(uri) {
+      prep.reads.push(uri);
+      return prep.sources.get(uri) ?? new Uint8Array([...FAKE_JPEG_PREFIX, 0xe0, ...Buffer.from(uri)]);
     },
     async discard(uri) {
       prep.discarded.push(uri);

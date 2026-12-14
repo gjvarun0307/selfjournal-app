@@ -6,13 +6,14 @@ import { createTestServices } from "@/core/test-services";
 import { ALL_PLUGINS } from "@/plugins";
 import { createJournalService } from "../journal-service";
 import { CanvasInvalidError, carriedBy, createCanvasService, getCanvasService } from "./canvas-service";
+import { parseDoodle } from "./doodle";
 import { contentBottom, fullyInside, pageHeight } from "./geometry";
 import { estimateTextHeight, FONT } from "./text-size";
 import type { CanvasItem, Transform } from "./types";
 
 const DAY = "2026-05-10";
 
-async function setup() {
+async function setup(random?: () => number) {
   const services = createTestServices();
   const host = new PluginHost(ALL_PLUGINS, services);
   await host.start();
@@ -22,9 +23,25 @@ async function setup() {
   let t = 1000;
   const now = () => (t += 10);
   const journal = createJournalService(ctx, lookup, { now, randomId: () => `e-${++n}` });
-  const canvas = createCanvasService(ctx, lookup, { now, randomId: () => `c-${++n}` });
+  const canvas = createCanvasService(ctx, lookup, { now, randomId: () => `c-${++n}`, random });
   const photo = async () => (await services.media.importImage("file:///cache/x.jpg")).id;
   return { services, host, ctx, lookup, journal, canvas, photo };
+}
+
+function gifBytes(w: number, h: number): Uint8Array {
+  const b = new Uint8Array(64);
+  b.set(Buffer.from("GIF89a"), 0);
+  b[6] = w & 0xff;
+  b[7] = w >> 8;
+  b[8] = h & 0xff;
+  b[9] = h >> 8;
+  return b;
+}
+/** Imports a GIF of the given header size into the test media store; pending until committed. */
+async function importGif(services: { media: unknown }, w: number, h: number): Promise<string> {
+  const media = services.media as import("@/core/media/test-media").TestMedia;
+  media.prep.sources.set("file:///cache/g.gif", gifBytes(w, h));
+  return (await media.importGif("file:///cache/g.gif")).id;
 }
 
 const LONG = "A note that keeps going and wraps over a good number of lines on the page. ".repeat(4);
@@ -59,6 +76,7 @@ const stamps = (db: { all<T>(sql: string): Promise<T[]> }) =>
 describe("CanvasService", () => {
   it("load reconciles a day: frames, items by z, entries by id and the page height", async () => {
     const { services, journal, canvas, photo } = await setup();
+    await canvas.setVariation(false);
     const m = await photo();
     const a = await journal.create({ day: DAY, typeId: "journal.day", fields: { text: "Morning" }, photoIds: [m] });
     const b = await journal.create({ day: DAY, typeId: "journal.game", fields: { game: "Celeste", rating: 4 }, photoIds: [] });
@@ -153,6 +171,121 @@ describe("CanvasService", () => {
     const b = await journal.create({ day: DAY, typeId: "journal.day", fields: { text: "Two" }, photoIds: [] });
     const day = await canvas.load(DAY);
     expect(day.frames.map((f) => f.createdAt)).toEqual([a.createdAt, b.createdAt]);
+  });
+
+  describe("stickers and variation", () => {
+    const at = { x: 0.5, y: 0.5 };
+    const blossom = { emoji: "🌸", label: "Cherry blossom", source: null };
+
+    it("addSticker centres an 0.18 square on top, selected-ready", async () => {
+      const { canvas, services } = await setup();
+      await insertDayItem(services.db, "low", { x: 0.1, y: 0.1, w: 0.2, h: 0.1, rotation: 0, font: 0.04 }, 5);
+      const s = await canvas.addSticker(DAY, blossom, at);
+      expect(s.kind).toBe("sticker");
+      expect(s.w).toBe(0.18);
+      expect(s.h).toBe(0.18);
+      expect(s.x + s.w / 2).toBeCloseTo(0.5, 9);
+      expect(s.y + s.h / 2).toBeCloseTo(0.5, 9);
+      expect(s.z).toBe(6);
+      expect(s.body).toBe("🌸");
+      expect(s.source).toBeNull();
+      expect(s.style).toEqual({ label: "Cherry blossom" });
+      const stored = byId((await canvas.load(DAY)).items, s.id);
+      expect(stored.style).toEqual({ label: "Cherry blossom" });
+    });
+
+    it("addSticker keeps an achievement id and tier", async () => {
+      const { canvas } = await setup();
+      const s = await canvas.addSticker(DAY, { emoji: "📖", label: "First page", source: "journal.first", tier: "gold" }, at);
+      expect(s.source).toBe("journal.first");
+      expect(s.style).toEqual({ label: "First page", tier: "gold" });
+    });
+
+    it("addSticker tilts in -8..8 with variation on, 0 with it off", async () => {
+      const hi = await setup(() => 1);
+      expect((await hi.canvas.addSticker(DAY, blossom, at)).rotation).toBe(8);
+      const lo = await setup(() => 0);
+      expect((await lo.canvas.addSticker(DAY, blossom, at)).rotation).toBe(-8);
+      await lo.canvas.setVariation(false);
+      expect((await lo.canvas.addSticker(DAY, blossom, at)).rotation).toBe(0);
+    });
+
+    it("addTape stores the colour name, 0.36 × 0.065, tilt in -12…12 (0 with variation off)", async () => {
+      const hi = await setup(() => 1);
+      const t = await hi.canvas.addTape(DAY, "sage", at);
+      expect(t).toMatchObject({ kind: "tape", body: null, source: null, w: 0.36, h: 0.065, rotation: 12 });
+      expect(t.style).toEqual({ tape: "sage" });
+      expect(byId((await hi.canvas.load(DAY)).items, t.id).style).toEqual({ tape: "sage" });
+      expect(t.x + t.w / 2).toBeCloseTo(0.5, 9);
+      const lo = await setup(() => 0);
+      expect((await lo.canvas.addTape(DAY, "rose", at)).rotation).toBe(-12);
+      await lo.canvas.setVariation(false);
+      expect((await lo.canvas.addTape(DAY, "rose", at)).rotation).toBe(0);
+    });
+
+    it("addDoodle stores the box and body, on top", async () => {
+      const { canvas } = await setup();
+      const first = await canvas.addTape(DAY, "sage", at);
+      const d = (await canvas.addDoodle(DAY, [{ pen: "blue", width: 0.012, pts: [0.2, 0.3, 0.4, 0.3, 0.4, 0.5] }]))!;
+      expect(d).toMatchObject({ kind: "doodle", rotation: 0, source: null, style: {}, z: first.z + 1 });
+      expect(d.x).toBeCloseTo(0.194, 9);
+      expect(d.w).toBeCloseTo(0.212, 9);
+      expect(parseDoodle(d.body)!.strokes[0].pen).toBe("blue");
+      expect(byId((await canvas.load(DAY)).items, d.id).body).toBe(d.body);
+    });
+
+    it("addDoodle stores a dot at its drawn scale", async () => {
+      const { canvas } = await setup();
+      const d = (await canvas.addDoodle(DAY, [{ pen: "ink", width: 0.012, pts: [0.5, 0.5] }]))!;
+      expect(d.w).toBeCloseTo(0.08, 9);
+      expect(d.x + d.w / 2).toBeCloseTo(0.5, 9);
+      expect(d.y + d.h / 2).toBeCloseTo(0.5, 9);
+      expect(parseDoodle(d.body)!.strokes[0].size * d.w).toBeCloseTo(0.012, 9);
+    });
+
+    it("addDoodle with no points adds nothing and doesn't notify", async () => {
+      const { canvas } = await setup();
+      const listener = jest.fn();
+      canvas.subscribe(listener);
+      expect(await canvas.addDoodle(DAY, [{ pen: "ink", width: 0.012, pts: [] }])).toBeNull();
+      expect(listener).not.toHaveBeenCalled();
+      expect((await canvas.load(DAY)).items).toHaveLength(0);
+    });
+
+    it("addTape refuses an unknown colour", async () => {
+      const { canvas } = await setup();
+      await expect(canvas.addTape(DAY, "red" as never, at)).rejects.toBeInstanceOf(CanvasInvalidError);
+    });
+
+    it("addSticker refuses a blank emoji or label", async () => {
+      const { canvas } = await setup();
+      await expect(canvas.addSticker(DAY, { ...blossom, emoji: "  " }, at)).rejects.toBeInstanceOf(CanvasInvalidError);
+      await expect(canvas.addSticker(DAY, { ...blossom, label: "" }, at)).rejects.toBeInstanceOf(CanvasInvalidError);
+    });
+
+    it("load passes the variation setting", async () => {
+      const { journal, canvas, photo } = await setup();
+      const ids = [await photo(), await photo(), await photo()];
+      await journal.create({ day: DAY, typeId: "journal.game", fields: { game: "Celeste" }, photoIds: ids });
+      await canvas.setVariation(false);
+      const off = await canvas.load(DAY);
+      expect(off.items.filter((i) => i.kind === "photo").map((i) => i.rotation)).toEqual([-3, 2, -2]);
+      await canvas.setVariation(true);
+      const on = await canvas.load(DAY);
+      expect(on.items.filter((i) => i.kind === "photo").map((i) => i.rotation)).not.toEqual([-3, 2, -2]);
+    });
+
+    it("variation defaults on; setVariation(false) notifies and persists", async () => {
+      const { canvas } = await setup();
+      expect(await canvas.variation()).toBe(true);
+      const listener = jest.fn();
+      canvas.subscribe(listener);
+      await canvas.setVariation(false);
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(await canvas.variation()).toBe(false);
+      await canvas.setVariation(true);
+      expect(await canvas.variation()).toBe(true);
+    });
   });
 
   describe("mutations", () => {
@@ -255,9 +388,9 @@ describe("CanvasService", () => {
       expect(await services.db.all("SELECT id FROM journal_canvas_items WHERE entry_id IS NULL")).toEqual([]);
 
       const added = await canvas.addText(DAY, "  A thought  ", { x: 0.5, y: 1 });
-      const h = estimateTextHeight("A thought", 0.5, FONT.dayNote, true);
+      const h = estimateTextHeight("A thought", 0.5, FONT.dayNote, true, "hand");
       expect(added).toMatchObject({
-        day: DAY, entryId: null, kind: "text", source: null, body: "A thought", style: { role: "note", tint: "sand" },
+        day: DAY, entryId: null, kind: "text", source: null, body: "A thought", style: { role: "note", tint: "sand", hand: true },
         w: 0.5, h, rotation: 0, font: FONT.dayNote, hidden: false, touched: false,
       });
       expect(added.x).toBeCloseTo(0.25, 9);
@@ -270,6 +403,19 @@ describe("CanvasService", () => {
       await expect(canvas.editText(added.id, " ")).rejects.toThrow(CanvasInvalidError);
       await expect(canvas.editText(note.id, "Linked")).rejects.toThrow(CanvasInvalidError);
       expect(byId((await canvas.load(DAY)).items, added.id).body).toBe("Another thought");
+    });
+
+    it("addText(…, false) is plain, and editText switches hand", async () => {
+      const { canvas } = await withNote();
+      const plain = await canvas.addText(DAY, "Plain words", { x: 0.5, y: 1 }, false);
+      expect(plain.style.hand).toBe(false);
+      expect(plain.h).toBeCloseTo(estimateTextHeight("Plain words", 0.5, FONT.dayNote, true, "app"), 9);
+      await canvas.editText(plain.id, "Plain words", true);
+      expect(byId((await canvas.load(DAY)).items, plain.id).style).toMatchObject({ role: "note", tint: "sand", hand: true });
+      await canvas.editText(plain.id, "Other words");
+      expect(byId((await canvas.load(DAY)).items, plain.id).style.hand).toBe(true);
+      await canvas.editText(plain.id, "Other words", false);
+      expect(byId((await canvas.load(DAY)).items, plain.id).style.hand).toBe(false);
     });
 
     it("addPhoto commits its media; removeDayItem deletes the row and the media; neither touches linked items", async () => {
@@ -291,6 +437,51 @@ describe("CanvasService", () => {
       await expect(canvas.removeDayItem(note.id)).rejects.toThrow(CanvasInvalidError);
       expect((await canvas.load(DAY)).items.map((i) => i.id)).toEqual([note.id]);
       expect(remove).toHaveBeenCalledTimes(1);
+    });
+
+    it("addPhoto refuses committed media", async () => {
+      const { services, canvas, photo, note } = await withNote();
+      const m = await photo();
+      await services.db.transaction(async (tx) => services.media.commit(tx, [m]));
+      await expect(canvas.addPhoto(DAY, m, { x: 0.5, y: 1 })).rejects.toBeInstanceOf(CanvasInvalidError);
+      expect(await services.media.info(m)).not.toBeNull();
+      expect((await canvas.load(DAY)).items.map((i) => i.id)).toEqual([note.id]);
+    });
+
+    it("addGif commits the media and places a 0.45-wide item with the GIF's aspect", async () => {
+      const { services, canvas, note, day } = await withNote();
+      const m = await importGif(services, 200, 100);
+      const added = await canvas.addGif(DAY, m, { x: 0.5, y: 1 });
+      expect(await services.db.all("SELECT id FROM media WHERE pending = 1")).toEqual([]);
+      expect(added).toMatchObject({ kind: "gif", source: m, entryId: null, w: 0.45, style: {} });
+      expect(added.h).toBeCloseTo(0.45 / 2, 9);
+      expect(added.z).toBe(Math.max(...day.items.map((i) => i.z)) + 1);
+      expect((await canvas.load(DAY)).items.map((i) => i.id).sort()).toEqual([note.id, added.id].sort());
+    });
+
+    it("addGif falls back to the default aspect when the header size is 0", async () => {
+      const { services, canvas } = await withNote();
+      const added = await canvas.addGif(DAY, await importGif(services, 0, 0), { x: 0.5, y: 1 });
+      expect(added.h).toBeCloseTo(0.45 * (3 / 4), 9);
+    });
+
+    it("addGif refuses committed media", async () => {
+      const { services, canvas, note } = await withNote();
+      const m = await importGif(services, 200, 100);
+      await services.db.transaction(async (tx) => services.media.commit(tx, [m]));
+      await expect(canvas.addGif(DAY, m, { x: 0.5, y: 1 })).rejects.toBeInstanceOf(CanvasInvalidError);
+      expect(await services.media.info(m)).not.toBeNull();
+      expect((await canvas.load(DAY)).items.map((i) => i.id)).toEqual([note.id]);
+    });
+
+    it("removeDayItem of a gif removes its media after commit", async () => {
+      const { services, canvas } = await withNote();
+      const m = await importGif(services, 200, 100);
+      const added = await canvas.addGif(DAY, m, { x: 0.5, y: 1 });
+      const remove = jest.spyOn(services.media, "remove");
+      await canvas.removeDayItem(added.id);
+      expect(remove).toHaveBeenCalledWith([m]);
+      expect(await services.media.info(m)).toBeNull();
     });
 
     it("removeDayItem logs a media failure instead of throwing", async () => {

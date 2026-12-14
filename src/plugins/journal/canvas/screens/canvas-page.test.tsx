@@ -160,6 +160,23 @@ describe("CanvasPage", () => {
     expect(flat(`canvas-item-${item.id}`).left).toBeCloseTo(0.25 * pagePx, 5);
   });
 
+  it("frame label hidden from TalkBack", async () => {
+    const { day, show, host } = await gameDay();
+    await show(day);
+    const name = host.entryType("journal.game")!.name;
+    expect(screen.getByText(name).props.importantForAccessibility).toBe("no");
+  });
+
+  it("crop hides the frame label", async () => {
+    const { day, show, host } = await gameDay();
+    const frame = day.frames[0];
+    const name = host.entryType("journal.game")!.name;
+    const crop = { x: 0, y: frame.y, w: 1, h: frame.h };
+    await show(day, { crop });
+    expect(screen.getByTestId(`canvas-frame-${frame.entryId}`)).toBeTruthy();
+    expect(screen.queryByText(name)).toBeNull();
+  });
+
   it("crops: leaves out frames and items wholly outside the crop, so TalkBack reads only what shows", async () => {
     const { day, show } = await gameDay();
     const note = day.items.find((i) => i.kind === "field" && i.source === "remember")!;
@@ -251,7 +268,7 @@ describe("CanvasPage", () => {
     const { day, show } = await gameDay();
     await show(day);
     await screen.findByText("A note about today");
-    const allowed = new Set<string>(Object.values(tokens.light).flatMap((v) => (typeof v === "string" ? [v] : Object.values(v))));
+    const allowed = new Set<string>(Object.values(tokens.light).flatMap((v) => (typeof v === "string" ? [v] : Object.values(v).flatMap((x) => (typeof x === "string" ? [x] : Object.values(x))))));
     const bad: string[] = [];
     const walk = (n: unknown) => {
       if (!n || typeof n !== "object") return;
@@ -285,5 +302,34 @@ describe("CanvasPage", () => {
     } finally {
       ratio.mockRestore();
     }
+  });
+
+  it("only GIFs overlapping `visible` animate", async () => {
+    const { day, show } = await gameDay();
+    const gif = (id: string, y: number): CanvasItem => ({
+      ...day.items.find((i) => i.kind === "photo")!,
+      id,
+      kind: "gif",
+      source: "m-gif",
+      style: {},
+      x: 0.1,
+      y,
+      w: 0.4,
+      h: 0.3,
+    });
+    const near = { ...day, items: [gif("near", 0.2)] };
+    const far = { ...day, items: [gif("far", 2)] };
+    const visible = { top: 0, bottom: 1 };
+    mockSizes.length = 0;
+    const view = await show(near, { visible });
+    expect(new Set(mockSizes)).toEqual(new Set(["full"]));
+    await view.unmount();
+    mockSizes.length = 0;
+    const view2 = await show(far, { visible });
+    expect(new Set(mockSizes)).toEqual(new Set(["thumb"]));
+    await view2.unmount();
+    mockSizes.length = 0;
+    await show(far); // no window given: animates
+    expect(new Set(mockSizes)).toEqual(new Set(["full"]));
   });
 });

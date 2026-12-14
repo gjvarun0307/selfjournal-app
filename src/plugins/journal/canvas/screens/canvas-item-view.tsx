@@ -5,14 +5,16 @@ import { useTheme } from "@/theme/use-theme";
 import type { JournalEntry } from "../../journal-service";
 import { LinkChips } from "../../screens/link-chip";
 import { Rating, starSizeToFit } from "../../screens/rating";
+import { numberText } from "../../field-text";
 import { FONT } from "../text-size";
-import type { CanvasItem } from "../types";
+import { TAPE_HEIGHT, type CanvasItem } from "../types";
+import { DoodleView, GifView, StickerView, TapeStrip, TapeView } from "./decor-views";
 
 /** The stored value of a field item as text, or null when the field is empty. */
-function fieldText(entry: JournalEntry | undefined, source: string | null): string | null {
+function fieldText(entry: JournalEntry | undefined, source: string | null, unit?: string): string | null {
   const v = source ? entry?.fields[source] : undefined;
   if (v === undefined || v === null || v === "") return null;
-  return String(v);
+  return typeof v === "number" ? numberText(v, unit) : String(v);
 }
 
 /** Thumb at or below this many device pixels of width, full above. */
@@ -28,13 +30,19 @@ export function CanvasItemView({
   entry,
   widthPx,
   onTextHeight,
+  animate = true,
+  unit,
 }: {
   item: CanvasItem;
   entry?: JournalEntry;
   widthPx: number;
   onTextHeight?: (id: string, h: number) => void;
+  /** Whether a GIF may play; off, it shows its still. */
+  animate?: boolean;
+  /** The unit of a number field item, shown after the value ("62 h"). */
+  unit?: string;
 }) {
-  const { colors, radius } = useTheme();
+  const { colors, radius, fontFamily } = useTheme();
   const pad = 0.02 * widthPx;
   const box = {
     position: "absolute" as const,
@@ -47,7 +55,29 @@ export function CanvasItemView({
   const reportHeight = (e: LayoutChangeEvent) => onTextHeight?.(item.id, e.nativeEvent.layout.height / widthPx);
   const fontSize = (item.font ?? FONT.note) * widthPx;
 
-  const slip = (text: string, tint: string | undefined) => (
+  // Centred on the box's top-right corner, half outside it, so it never covers the first line's end.
+  const cornerPx = 0.06 * widthPx;
+  const corner = item.style.corner ? (
+    <View
+      testID={`corner-${item.id}`}
+      pointerEvents="none"
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
+      style={{
+        position: "absolute",
+        top: -cornerPx / 2,
+        right: -cornerPx / 2,
+        width: cornerPx,
+        height: cornerPx,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <Text style={{ fontSize: 0.05 * widthPx }}>{item.style.corner}</Text>
+    </View>
+  ) : null;
+
+  const slip = (text: string, tint: string | undefined, hand: boolean) => (
     <View
       testID={`canvas-item-${item.id}`}
       onLayout={reportHeight}
@@ -58,7 +88,8 @@ export function CanvasItemView({
         backgroundColor: tint ?? colors.surface,
       }}
     >
-      <Text style={{ color: colors.text, fontSize }}>{text}</Text>
+      <Text style={{ color: colors.text, fontSize, fontFamily: hand ? fontFamily.hand : undefined }}>{text}</Text>
+      {corner}
     </View>
   );
 
@@ -75,12 +106,13 @@ export function CanvasItemView({
           </View>
         );
       }
-      const text = fieldText(entry, item.source);
+      const text = fieldText(entry, item.source, unit);
       if (text === null) return null;
       if (role === "title") {
         return (
           <View testID={`canvas-item-${item.id}`} onLayout={reportHeight} style={box}>
             <Text style={{ color: colors.canvas.ink, fontSize, fontWeight: "700" }}>{text}</Text>
+            {corner}
           </View>
         );
       }
@@ -102,10 +134,11 @@ export function CanvasItemView({
           </View>
         );
       }
-      return slip(text, item.style.tint ? colors.tints[item.style.tint] : undefined);
+      // Linked notes are always handwritten, matching `arrange`.
+      return slip(text, item.style.tint ? colors.tints[item.style.tint] : undefined, true);
     }
     case "text":
-      return slip(item.body ?? "", item.style.tint ? colors.tints[item.style.tint] : undefined);
+      return slip(item.body ?? "", item.style.tint ? colors.tints[item.style.tint] : undefined, item.style.hand === true);
     case "photo":
     case "photo_day": {
       if (!item.source) return null;
@@ -117,9 +150,35 @@ export function CanvasItemView({
           style={{ ...fixed, padding: matPx, backgroundColor: matPx ? colors.canvas.mat : undefined, borderRadius: radius.sm }}
         >
           <MediaImage id={item.source} size={size} style={{ width: "100%", height: "100%", aspectRatio: undefined }} />
+          {item.kind === "photo" && item.style.tape ? (
+            <View
+              testID={`photo-tape-${item.id}`}
+              pointerEvents="none"
+              importantForAccessibility="no-hide-descendants"
+              accessibilityElementsHidden
+              style={{
+                position: "absolute",
+                left: (item.w * widthPx * 0.6) / 2,
+                top: -(TAPE_HEIGHT * widthPx) / 2,
+                width: 0.4 * item.w * widthPx,
+                height: TAPE_HEIGHT * widthPx,
+                transform: [{ rotate: "-6deg" }],
+              }}
+            >
+              <TapeStrip color={item.style.tape} wPx={0.4 * item.w * widthPx} hPx={TAPE_HEIGHT * widthPx} />
+            </View>
+          ) : null}
         </View>
       );
     }
+    case "sticker":
+      return <StickerView item={item} widthPx={widthPx} />;
+    case "tape":
+      return <TapeView item={item} widthPx={widthPx} />;
+    case "gif":
+      return <GifView item={item} widthPx={widthPx} animate={animate} />;
+    case "doodle":
+      return <DoodleView item={item} widthPx={widthPx} />;
     case "links":
       if (!entry || entry.links.length === 0) return null;
       return (

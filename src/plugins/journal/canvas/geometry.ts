@@ -3,7 +3,7 @@ import type { Rect, Transform } from "./types";
 export const PAGE_MARGIN = 0.04;
 export const FRAME_GAP = 0.06;
 
-const MIN_ITEM_W = 0.08;
+export const MIN_ITEM_W = 0.08;
 const MAX_ITEM_W = 1.2;
 const MIN_FRAME_W = 0.3;
 const MIN_FRAME_H = 0.15;

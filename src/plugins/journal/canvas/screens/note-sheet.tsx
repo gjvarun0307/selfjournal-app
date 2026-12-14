@@ -13,17 +13,24 @@ import { useTheme } from "@/theme/use-theme";
 export function NoteSheet({
   visible,
   initial,
+  initialHand = true,
   onSave,
   onClose,
 }: {
   visible: boolean;
   initial?: string;
-  onSave: (body: string) => void;
+  /** The note's own face; a new note is handwritten. */
+  initialHand?: boolean;
+  onSave: (body: string, hand: boolean) => void;
   onClose: () => void;
 }) {
   const { colors, space, radius, font } = useTheme();
   const [text, setText] = useState(initial ?? "");
-  if (useChanged(visible) && visible) setText(initial ?? "");
+  const [hand, setHand] = useState(initialHand);
+  if (useChanged(visible) && visible) {
+    setText(initial ?? "");
+    setHand(initialHand);
+  }
 
   const blank = text.trim() === "";
 
@@ -53,10 +60,18 @@ export function NoteSheet({
       />
       <View style={{ flexDirection: "row", gap: space.md }}>
         <View style={{ flex: 1 }}>
+          <PillButton label="Handwritten" variant={hand ? "filled" : "outline"} selected={hand} onPress={() => setHand(true)} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <PillButton label="Plain" variant={hand ? "outline" : "filled"} selected={!hand} onPress={() => setHand(false)} />
+        </View>
+      </View>
+      <View style={{ flexDirection: "row", gap: space.md }}>
+        <View style={{ flex: 1 }}>
           <PillButton label="Cancel" variant="outline" onPress={onClose} />
         </View>
         <View style={{ flex: 1 }}>
-          <PillButton label="Save" disabled={blank} onPress={() => onSave(text)} />
+          <PillButton label="Save" disabled={blank} onPress={() => onSave(text, hand)} />
         </View>
       </View>
     </Sheet>

@@ -7,6 +7,7 @@ export type Theme = {
   space: typeof tokens.space;
   radius: typeof tokens.radius;
   font: typeof tokens.font;
+  fontFamily: typeof tokens.fontFamily;
   scheme: "light" | "dark";
 };
 
@@ -17,6 +18,7 @@ export function useTheme(): Theme {
     space: tokens.space,
     radius: tokens.radius,
     font: tokens.font,
+    fontFamily: tokens.fontFamily,
     scheme,
   };
 }

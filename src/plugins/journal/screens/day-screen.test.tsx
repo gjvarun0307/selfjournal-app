@@ -239,6 +239,22 @@ describe("JournalDayScreen", () => {
     });
   });
 
+  it("holds the day controls and the view toggle while a doodle is being drawn", async () => {
+    const { canvas, tree } = await setup();
+    await canvas.setView("canvas");
+    await render(tree(shiftDay(today(), -2)));
+    await screen.findByText(EMPTY_CANVAS_COPY);
+    const disabled = (label: string) => screen.getByLabelText(label).props.accessibilityState.disabled;
+    for (const l of ["Previous day", "Next day", "Today", "Cards", "Canvas"]) expect(disabled(l)).toBeFalsy();
+    await fireEvent.press(screen.getByLabelText("Add to the page"));
+    await fireEvent.press(screen.getByLabelText("Doodle"));
+    for (const l of ["Previous day", "Next day", "Today", "Cards", "Canvas"]) expect({ l, d: disabled(l) }).toEqual({ l, d: true });
+    await fireEvent.press(screen.getByLabelText("Cards"));
+    expect(screen.queryByLabelText("Undo")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Cancel"));
+    for (const l of ["Previous day", "Today", "Cards", "Canvas"]) expect({ l, d: disabled(l) }).toEqual({ l, d: false });
+  });
+
   it("lets the view toggle and Today wrap onto a second line rather than run off a narrow screen", async () => {
     const { tree } = await setup();
     await render(tree(shiftDay(today(), -2)));

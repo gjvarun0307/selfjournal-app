@@ -15,8 +15,8 @@ function entry(id: string, createdAt: number, typeId: string, fields: JournalEnt
   return { id, day: DAY, typeId, fields, photoIds, links: [], createdAt, updatedAt: createdAt };
 }
 
-function plan(entries: JournalEntry[], frames: CanvasFrame[], items: CanvasItem[], photoAspect: Record<string, number> = {}) {
-  return planReconcile({ entries, typeOf, frames, items, photoAspect });
+function plan(entries: JournalEntry[], frames: CanvasFrame[], items: CanvasItem[], photoAspect: Record<string, number> = {}, variation = false) {
+  return planReconcile({ entries, typeOf, frames, items, photoAspect, variation });
 }
 
 /** Applies a plan the way the service does: new items get ids and `z = max + 1` in plan order. */
@@ -315,6 +315,63 @@ describe("planReconcile", () => {
 
       const after = apply(p, state.frames, items);
       expect(isEmpty(plan([a, b], after.frames, after.items))).toBe(true);
+    });
+  });
+
+  describe("variation", () => {
+    const ids = Array.from({ length: 12 }, (_, i) => `v${i}`);
+    const rect = (i: CanvasItem) => ({ x: i.x, y: i.y, w: i.w, h: i.h, font: i.font });
+    const styleOf = (items: CanvasItem[], entryId: string) =>
+      items.filter((i) => i.entryId === entryId).map((i) => [i.source, i.rotation, i.style]);
+
+    it("variation toggle leaves touched frames alone", () => {
+      // Find an id whose variation layout differs (tape or corner) from the plain one.
+      const pick = ids.find((id) => {
+        const e = entry(id, 10, "journal.game", { game: "Celeste" }, ["m1", "m2", "m3"]);
+        const on = apply(plan([e], [], [], {}, true), [], []);
+        return on.items.some((i) => i.style.tape !== undefined) && on.items.some((i) => i.style.corner !== undefined);
+      })!;
+      expect(pick).toBeDefined();
+      const a = entry(pick, 10, "journal.game", { game: "Celeste" }, ["m1", "m2", "m3"]);
+      const b = entry(`${pick}b`, 20, "journal.game", { game: "Hades" }, ["m1", "m2", "m3"]);
+      const start = apply(plan([a, b], [], [], {}, false), [], []);
+      const items = start.items.map((i) => (i.entryId === b.id ? { ...i, touched: true } : i));
+
+      const p = plan([a, b], start.frames, items, {}, true);
+      const after = apply(p, start.frames, items);
+      expect(styleOf(after.items, a.id)).not.toEqual(styleOf(start.items, a.id));
+      expect(after.items.filter((i) => i.entryId === a.id).some((i) => i.style.tape !== undefined)).toBe(true);
+      expect(after.items.filter((i) => i.entryId === a.id).some((i) => i.style.corner !== undefined)).toBe(true);
+      // Frame a may grow and move b down as a whole; b's items keep their place inside it.
+      const fb0 = start.frames.find((f) => f.entryId === b.id)!;
+      const fb1 = after.frames.find((f) => f.entryId === b.id)!;
+      const before = items.filter((i) => i.entryId === b.id);
+      for (const i of before) {
+        const now = after.items.find((x) => x.id === i.id)!;
+        expect(rect({ ...now, y: now.y - fb1.y })).toEqual(rect({ ...i, y: i.y - fb0.y }));
+        expect(now.rotation).toBe(i.rotation);
+        expect(now.style).toEqual(i.style);
+      }
+    });
+
+    it("turning variation off removes tape and corners from untouched frames", () => {
+      const pick = ids.find((id) => {
+        const e = entry(id, 10, "journal.game", { game: "Celeste" }, ["m1", "m2", "m3"]);
+        return apply(plan([e], [], [], {}, true), [], []).items.some((i) => i.style.tape !== undefined);
+      })!;
+      const e = entry(pick, 10, "journal.game", { game: "Celeste" }, ["m1", "m2", "m3"]);
+      const on = apply(plan([e], [], [], {}, true), [], []);
+      expect(on.items.some((i) => i.style.tape !== undefined)).toBe(true);
+      const off = apply(plan([e], on.frames, on.items, {}, false), on.frames, on.items);
+      expect(off.items.every((i) => i.style.tape === undefined && i.style.corner === undefined)).toBe(true);
+      expect(off.items.filter((i) => i.kind === "photo").map((i) => i.rotation)).toEqual([-3, 2, -2]);
+    });
+
+    it("re-planning with variation on is idempotent", () => {
+      const e = entry("idem", 10, "journal.game", { game: "Celeste", remember: LONG }, ["m1"]);
+      const first = apply(plan([e], [], [], { m1: 1.5 }, true), [], []);
+      const again = plan([e], first.frames, first.items, { m1: 1.5 }, true);
+      expect(isEmpty(again)).toBe(true);
     });
   });
 });
