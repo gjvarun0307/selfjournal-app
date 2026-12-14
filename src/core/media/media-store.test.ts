@@ -2,7 +2,7 @@ import { CORE_MIGRATIONS } from "@/core/db/core-migrations";
 import { runMigrations } from "@/core/db/migrations";
 import { createTestServices } from "@/core/test-services";
 import { createTestMedia } from "./test-media";
-import { MediaUnavailableError } from "./types";
+import { GIF_MAX_BYTES, MediaNotGifError, MediaTooLargeError, MediaUnavailableError, gifSize } from "./types";
 
 const HOUR = 3_600_000;
 const NOW = 1_800_000_000_000;
@@ -198,5 +198,127 @@ describe("MediaStore", () => {
     expect(await media.files.list()).toEqual([]);
     expect(await media.info(rec.id)).toBeNull();
     await expect(media.load(rec.id, "thumb")).rejects.toBeInstanceOf(MediaUnavailableError);
+  });
+
+  it("isPending: true after import, false after commit, false for unknown", async () => {
+    const { media, db } = await setup();
+    const rec = await media.importImage("file:///cache/ImagePicker/p.jpg");
+    expect(await media.isPending(rec.id)).toBe(true);
+    await db.transaction(async (tx) => media.commit(tx, [rec.id]));
+    expect(await media.isPending(rec.id)).toBe(false);
+    expect(await media.isPending("nope")).toBe(false);
+  });
+
+  it("info returns the row's mime", async () => {
+    const { media, db } = await setup();
+    const rec = await media.importImage("file:///cache/ImagePicker/m.jpg");
+    await db.run("UPDATE media SET mime = ? WHERE id = ?", ["image/gif", rec.id]);
+    expect((await media.info(rec.id))?.mime).toBe("image/gif");
+  });
+});
+
+function gifBytes(size = 100, w = 320, h = 240, ver = "89a"): Uint8Array {
+  const b = new Uint8Array(size);
+  b.set(Buffer.from(`GIF${ver}`), 0);
+  b[6] = w & 0xff;
+  b[7] = w >> 8;
+  b[8] = h & 0xff;
+  b[9] = h >> 8;
+  for (let i = 10; i < size; i++) b[i] = (i * 7) & 0xff;
+  return b;
+}
+
+describe("MediaStore GIFs", () => {
+  it("importGif stores the original bytes encrypted as full, a JPEG thumb, header size, pending", async () => {
+    const { media } = await setup();
+    const src = gifBytes(500);
+    media.prep.sources.set("file:///cache/ImagePicker/a.gif", src);
+    const rec = await media.importGif("file:///cache/ImagePicker/a.gif");
+    expect(rec).toEqual({ id: rec.id, mime: "image/gif", width: 320, height: 240 });
+    expect(await media.info(rec.id)).toEqual(rec);
+    expect(await media.isPending(rec.id)).toBe(true);
+    const stored = await media.files.read(`${rec.id}.full`);
+    expect(Buffer.from(stored).subarray(0, 3).toString()).not.toBe("GIF");
+    const full = await media.load(rec.id, "full");
+    expect(full.startsWith("data:image/gif;base64,")).toBe(true);
+    expect(decodeDataUri(full)).toEqual(src);
+    const thumb = await media.load(rec.id, "thumb");
+    expect(thumb.startsWith("data:image/jpeg;base64,")).toBe(true);
+    expect(startsWithJpegMagic(decodeDataUri(thumb))).toBe(true);
+    expect(media.prep.prepared.map((p) => p.maxEdge)).toEqual([512]);
+    expect(media.prep.discarded).toEqual(["file:///cache/ImagePicker/a.gif"]);
+  });
+
+  it("gifSize reads 87a and 89a headers; null for JPEG bytes and for fewer than 10 bytes", () => {
+    expect(gifSize(gifBytes(20, 5, 7, "87a"))).toEqual({ width: 5, height: 7 });
+    expect(gifSize(gifBytes(20, 300, 700, "89a"))).toEqual({ width: 300, height: 700 });
+    expect(gifSize(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0]))).toBeNull();
+    expect(gifSize(gifBytes(9))).toBeNull();
+  });
+
+  it("not a GIF: throws MediaNotGifError, discards the source, no row, no files", async () => {
+    const { media, db } = await setup();
+    media.prep.sources.set("file:///cache/x.gif", new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]));
+    await expect(media.importGif("file:///cache/x.gif")).rejects.toBeInstanceOf(MediaNotGifError);
+    expect(media.prep.discarded).toEqual(["file:///cache/x.gif"]);
+    expect(await db.all("SELECT id FROM media")).toEqual([]);
+    expect(await media.files.list()).toEqual([]);
+  });
+
+  it("too big throws MediaTooLargeError; exactly the cap is accepted", async () => {
+    const { media, db } = await setup();
+    media.prep.sources.set("file:///cache/big.gif", gifBytes(GIF_MAX_BYTES + 1));
+    await expect(media.importGif("file:///cache/big.gif")).rejects.toBeInstanceOf(MediaTooLargeError);
+    expect(media.prep.discarded).toEqual(["file:///cache/big.gif"]);
+    expect(await db.all("SELECT id FROM media")).toEqual([]);
+    expect(await media.files.list()).toEqual([]);
+    media.prep.sources.set("file:///cache/ok.gif", gifBytes(GIF_MAX_BYTES));
+    await expect(media.importGif("file:///cache/ok.gif")).resolves.toMatchObject({ mime: "image/gif" });
+  });
+
+  it("a file known to be over the cap is refused before it is read, and still discarded", async () => {
+    const { media, db } = await setup();
+    media.prep.sources.set("file:///cache/huge.gif", gifBytes());
+    media.prep.sizes.set("file:///cache/huge.gif", GIF_MAX_BYTES + 1);
+    await expect(media.importGif("file:///cache/huge.gif")).rejects.toBeInstanceOf(MediaTooLargeError);
+    expect(media.prep.reads).toEqual([]);
+    expect(media.prep.discarded).toEqual(["file:///cache/huge.gif"]);
+    expect(await db.all("SELECT id FROM media")).toEqual([]);
+  });
+
+  it("GIF full loads don't evict cached photo fulls", async () => {
+    const { media } = await setup();
+    const photos = [];
+    for (let i = 0; i < 4; i++) photos.push(await media.importImage(`file:///cache/p${i}.jpg`));
+    for (const p of photos) await media.load(p.id, "full");
+    for (let i = 0; i < 4; i++) {
+      media.prep.sources.set(`file:///cache/g${i}.gif`, gifBytes(50 + i));
+      const g = await media.importGif(`file:///cache/g${i}.gif`);
+      await media.load(g.id, "full");
+    }
+    const read = jest.spyOn(media.files, "read");
+    for (const p of photos) await media.load(p.id, "full");
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("removes the files when the row insert fails", async () => {
+    const { media, db } = await setup();
+    media.prep.sources.set("file:///cache/f.gif", gifBytes(50));
+    await db.run("DROP TABLE media");
+    await expect(media.importGif("file:///cache/f.gif")).rejects.toThrow();
+    expect(await media.files.list()).toEqual([]);
+    expect(media.prep.discarded).toEqual(["file:///cache/f.gif"]);
+  });
+
+  it("sweep removes a stale pending GIF like a photo", async () => {
+    let t = NOW;
+    const { media, db } = await setup({ now: () => t });
+    media.prep.sources.set("file:///cache/s.gif", gifBytes(50));
+    const rec = await media.importGif("file:///cache/s.gif");
+    t = NOW + 25 * HOUR;
+    await media.sweep();
+    expect(await media.info(rec.id)).toBeNull();
+    expect(await media.files.list()).toEqual([]);
+    expect(await db.all("SELECT id FROM media")).toEqual([]);
   });
 });

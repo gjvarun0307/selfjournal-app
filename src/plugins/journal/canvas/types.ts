@@ -1,8 +1,13 @@
 import type { DayKey } from "@/core/days/days";
 import type { CardTint } from "@/core/entry-types/types";
+import type { Tier } from "@/core/rewards/types";
+import type { TapeColor } from "@/theme/tokens";
 import type { JournalEntry } from "../journal-service";
 
-export type ItemKind = "field" | "photo" | "links" | "text" | "photo_day";
+/** A washi strip's default height, and the strip over a variation photo, in page units. */
+export const TAPE_HEIGHT = 0.065;
+
+export type ItemKind = "field" | "photo" | "links" | "text" | "photo_day" | "sticker" | "tape" | "doodle" | "gif";
 
 /** Page units: page width = 1. `x`/`y` is the top-left of the unrotated box. */
 export interface Rect {
@@ -23,6 +28,21 @@ export interface ItemStyle {
   role?: "title" | "note" | "tag" | "rating" | "links" | "photo";
   tint?: CardTint;
   mat?: boolean;
+  /** A sticker's name (TalkBack). */
+  label?: string;
+  /** An achievement sticker's tier. */
+  tier?: Tier;
+  tape?: TapeColor;
+  hand?: boolean;
+  corner?: string;
+}
+
+/** What the sticker tray hands the service. `source` is an achievement id, or null for a pack sticker. */
+export interface StickerChoice {
+  emoji: string;
+  label: string;
+  source: string | null;
+  tier?: Tier;
 }
 
 export interface CanvasItem extends Transform {

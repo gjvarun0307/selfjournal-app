@@ -15,6 +15,7 @@ export function PillButton({
   variant = "filled",
   icon,
   disabled = false,
+  selected,
   accessibilityLabel,
 }: {
   label: string;
@@ -22,6 +23,8 @@ export function PillButton({
   variant?: "filled" | "outline" | "quiet";
   icon?: string;
   disabled?: boolean;
+  /** For a pill that is one choice of a few: reported to TalkBack as selected or not. */
+  selected?: boolean;
   accessibilityLabel?: string;
 }) {
   const { colors, space, radius, font } = useTheme();
@@ -31,7 +34,7 @@ export function PillButton({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ disabled }}
+      accessibilityState={selected === undefined ? { disabled } : { disabled, selected }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => ({

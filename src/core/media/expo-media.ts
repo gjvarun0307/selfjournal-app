@@ -89,6 +89,12 @@ export const expoImagePrep: ImagePrep = {
       context.release();
     }
   },
+  async size(uri) {
+    return new File(uri).size;
+  },
+  async readBytes(uri) {
+    return new File(uri).bytes();
+  },
   async discard(uri) {
     deleteIfCached(uri);
   },

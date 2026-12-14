@@ -10,6 +10,7 @@ export const journalEntryTypes: EntryTypeDefinition[] = [
     photos: true,
     card: { variant: "note", tint: "sage" },
     templateId: "day",
+    canvas: { corners: ["🌤️", "✨"] },
   },
   {
     id: "journal.game",
@@ -18,7 +19,7 @@ export const journalEntryTypes: EntryTypeDefinition[] = [
     icon: "game-controller",
     fields: [
       { key: "game", label: "Game", kind: "text", required: true },
-      { key: "hours", label: "Hours played", kind: "number" },
+      { key: "hours", label: "Hours played", kind: "number", unit: "h" },
       { key: "rating", label: "Rating", kind: "rating" },
       { key: "remember", label: "What I want to remember", kind: "longText" },
     ],
@@ -26,6 +27,7 @@ export const journalEntryTypes: EntryTypeDefinition[] = [
     titleField: "game",
     card: { variant: "cover", tint: "lilac" },
     templateId: "game",
+    canvas: { corners: ["🎮", "⭐", "🏆"] },
   },
   {
     id: "journal.cooked",
@@ -41,6 +43,7 @@ export const journalEntryTypes: EntryTypeDefinition[] = [
     titleField: "dish",
     card: { variant: "cover", tint: "peach" },
     templateId: "cooked",
+    canvas: { corners: ["🍳", "🧁", "🍋"] },
   },
   {
     id: "journal.outing",
@@ -55,6 +58,7 @@ export const journalEntryTypes: EntryTypeDefinition[] = [
     titleField: "place",
     card: { variant: "cover", tint: "sky" },
     templateId: "outing",
+    canvas: { corners: ["📍", "🌿", "☀️"] },
   },
   {
     id: "journal.feelings",
@@ -65,5 +69,6 @@ export const journalEntryTypes: EntryTypeDefinition[] = [
     photos: true,
     card: { variant: "note", tint: "sand" },
     templateId: "feelings",
+    canvas: { corners: ["💭", "🌱"] },
   },
 ];

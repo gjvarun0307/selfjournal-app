@@ -12,6 +12,16 @@ export function validateEntryTypes(pluginId: string, types: EntryTypeDefinition[
     for (const f of t.fields) {
       if (keys.has(f.key)) throw new Error(`Entry type "${t.id}" has duplicate field key "${f.key}"`);
       keys.add(f.key);
+      if (f.unit !== undefined) {
+        if (f.kind !== "number") throw new Error(`Entry type "${t.id}": field "${f.key}" has a unit but is not a number field`);
+        if (f.unit.length < 1 || f.unit.length > 6) {
+          throw new Error(`Entry type "${t.id}": unit of "${f.key}" must be 1-6 characters`);
+        }
+      }
+    }
+    const corners = t.canvas?.corners;
+    if (corners !== undefined && (corners.length < 1 || corners.length > 6 || corners.some((c) => c === ""))) {
+      throw new Error(`Entry type "${t.id}": canvas.corners must be 1-6 non-empty strings`);
     }
     if (t.titleField !== undefined) {
       const f = t.fields.find((x) => x.key === t.titleField);

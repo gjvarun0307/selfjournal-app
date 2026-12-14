@@ -11,6 +11,8 @@ import { UnlockBanner } from "./unlock-banner";
 
 let mockLocked = false;
 jest.mock("@/screens/lock", () => ({ useAppLock: () => ({ locked: mockLocked }) }));
+let mockEnabled: string[] = [];
+jest.mock("@/core/app-provider", () => ({ useEnabledPlugins: () => mockEnabled }));
 jest.mock("expo-router", () => ({ router: { navigate: jest.fn(), push: jest.fn(), dismissTo: jest.fn() } }));
 
 /** A stand-in for the service's celebration buffer: `takeCelebrations` empties it, `notify` is an award landing. */
@@ -66,6 +68,7 @@ const tap = () => act(async () => fireGestureHandler(getByGestureTestId("unlock-
 beforeEach(() => {
   jest.useFakeTimers();
   mockLocked = false;
+  mockEnabled = [];
   mockBuffer.length = 0;
   mockListeners.clear();
   mockTake.mockClear();
@@ -85,6 +88,40 @@ afterEach(() => {
   jest.useRealTimers();
   announce.mockRestore();
   jest.restoreAllMocks();
+});
+
+describe("UnlockBanner sticker-tray line", () => {
+  const LINE = "Added to your sticker tray.";
+
+  it("unlock banner adds the sticker-tray line while Journal is on", async () => {
+    mockEnabled = ["journal"];
+    mockBuffer.push(unlock("First page"));
+    await render(ui());
+    expect(screen.getByText(LINE)).toBeTruthy();
+    expect(screen.getByRole("button", { name: `✍️ Bronze · First page. ${LINE}` })).toBeTruthy();
+  });
+
+  it("a many banner gets the line too", async () => {
+    mockEnabled = ["journal"];
+    mockBuffer.push(unlock("A"), unlock("B"), unlock("C"));
+    await render(ui());
+    expect(screen.getByText(LINE)).toBeTruthy();
+  });
+
+  it("not on a level banner", async () => {
+    mockEnabled = ["journal"];
+    mockBuffer.push({ kind: "level", level: 2 });
+    await render(ui());
+    expect(screen.getByText("⭐ Level 2")).toBeTruthy();
+    expect(screen.queryByText(LINE)).toBeNull();
+  });
+
+  it("not while Journal is off", async () => {
+    mockBuffer.push(unlock("First page"));
+    await render(ui());
+    expect(screen.getByText("✍️ Bronze · First page")).toBeTruthy();
+    expect(screen.queryByText(LINE)).toBeNull();
+  });
 });
 
 describe("UnlockBanner", () => {

@@ -15,11 +15,13 @@ function FrameView({
   name,
   pagePx,
   wrap,
+  showLabel,
 }: {
   frame: CanvasFrame;
   name: string | undefined;
   pagePx: number;
   wrap?: (node: ReactNode) => ReactNode;
+  showLabel: boolean;
 }) {
   const { colors, radius, space, font } = useTheme();
   const node = (
@@ -38,8 +40,9 @@ function FrameView({
         borderRadius: radius.md,
       }}
     >
-      {name ? (
+      {showLabel && name ? (
         <Text
+          importantForAccessibility="no"
           numberOfLines={1}
           style={{
             position: "absolute",
@@ -62,12 +65,13 @@ function FrameView({
 /**
  * A day's canvas, read-only: paper with a dot grid, frames, then items in z order. With `crop` (page
  * units) only that rectangle shows, scaled so its width fills `widthPx`; frames and items wholly outside it
- * aren't drawn, so TalkBack reads only what shows.
+ * aren't drawn, so TalkBack reads only what shows. With `visible`, GIFs outside it show their still.
  */
 export function CanvasPage({
   day,
   widthPx,
   crop,
+  visible,
   onTextHeight,
   renderItem,
   renderFrame,
@@ -75,6 +79,8 @@ export function CanvasPage({
   day: CanvasDay;
   widthPx: number;
   crop?: Rect;
+  /** The part of the page on screen, in page units. A GIF plays only while it overlaps it; none given, all play. */
+  visible?: { top: number; bottom: number };
   onTextHeight?: (id: string, h: number) => void;
   renderItem?: (item: CanvasItem, node: ReactNode) => ReactNode;
   renderFrame?: (frame: CanvasFrame, node: ReactNode) => ReactNode;
@@ -111,6 +117,7 @@ export function CanvasPage({
             frame={f}
             name={typeId ? host.entryType(typeId)?.name : undefined}
             pagePx={pagePx}
+            showLabel={!crop}
             wrap={renderFrame ? (n) => renderFrame(f, n) : undefined}
           />
         );
@@ -125,6 +132,12 @@ export function CanvasPage({
               entry={i.entryId ? day.entries[i.entryId] : undefined}
               widthPx={pagePx}
               onTextHeight={onTextHeight}
+              unit={
+                i.kind === "field" && i.entryId && i.source
+                  ? host.entryType(day.entries[i.entryId]?.typeId ?? "")?.fields.find((f) => f.key === i.source)?.unit
+                  : undefined
+              }
+              animate={!visible || overlaps(i, { x: 0, w: 1, y: visible.top, h: visible.bottom - visible.top })}
             />
           );
           return renderItem ? <Fragment key={i.id}>{renderItem(i, node)}</Fragment> : node;

@@ -25,6 +25,13 @@ export const gamificationPlugin: PluginDefinition = {
   icon: "trophy",
   meSection: { order: 10, component: GamificationMeSection },
   overlay: UnlockBanner,
+  stickers: {
+    // Every unlock, newest first; quiet and platinum ones too. They are the user's own earnings.
+    async list(ctx) {
+      const unlocks = await getGamificationService(ctx).unlocks();
+      return unlocks.map((u) => ({ id: u.achievementId, emoji: u.icon, label: u.title, tier: u.tier, day: u.day }));
+    },
+  },
   migrations: [
     {
       id: "gamification:001",
